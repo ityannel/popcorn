@@ -28,6 +28,8 @@
 
   <main class="reader" id="reader">
     <video class="video" id="video" playsinline muted autoplay></video>
+    <!-- 写真で読んだとき、撮った絵とピースの見分けを少しのあいだ重ねて見せる -->
+    <canvas class="snap" id="snap" hidden aria-hidden="true"></canvas>
 
     <!-- まんなかの枠。まわりは暗くする -->
     <div class="viewfinder" aria-hidden="true">
@@ -58,6 +60,13 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg>
       </button>
     </footer>
+
+    <!-- 写真で読む: ならべたピースを上から撮る（表の文字と色で見分ける。QR は裏返さなくてよい） -->
+    <button class="shutter" id="shutterBtn" type="button" aria-label="写真で読む" title="写真で読む" disabled>
+      <span class="shutter-dot"></span>
+    </button>
+    <!-- ?debug=1 のときだけ: 撮った写真をファイルから読む（ためし用） -->
+    <label class="pick-btn" id="pickBtn" hidden>写真をえらぶ<input id="pickFile" type="file" accept="image/*" hidden></label>
 
     <div class="toast" id="toast" role="status" hidden></div>
 
@@ -90,6 +99,7 @@
 
   <script src="../puzzle/vendor/jsQR.js"></script>
   <script src="../popcorn-localization.js"></script>
+  <script src="vision.js"></script>
   <script src="read.js"></script>
 </body>
 </html>

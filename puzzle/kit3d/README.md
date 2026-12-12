@@ -32,6 +32,10 @@
 - `qr-sheet.pdf`（`qr-sheet.png` も同じ）… 裏に貼る QR シール（A4、100 % で印刷、1 枚 32 mm 角）。`/read` で読める。
   白いつやなしのシール用紙に刷る。透明シールは色の上だと読みにくく、つやありは光が映ると読めない。
 - `kit.json` … カード・型・お題
+- `vision.json` … `/read` の「写真で読む」（まるいシャッター）が、表の白い文字で見分けるためのテンプレート。
+  ならべたピースを上から 1 枚撮るだけで、どのピースがどの順かがわかる（裏返して QR を読まなくてよい。QR もそのまま使える）。
+  `kit.json` や文字を変えたら `python tools/build_read_vision.py --fonts <フォルダ>` で作り直す。
+  古い白い道具ピース（1-white など）は本体と文字が同じ白なので、写真では読めない。QR で読む
 - `plan.png` … 予定図（完成例とピース全部）。図は `python tools/render_puzzle_3d.py --fonts <フォルダ>` で作り直す
 
 作り直し・すきまの調整は `python tools/build_puzzle_3d.py --fonts <フォルダ> [--clearance 0.40]`。
