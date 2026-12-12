@@ -18,6 +18,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 VISION = ROOT / "puzzle" / "kit3d" / "vision.json"
 
+REAL_COLORS = dict(value=(40, 150, 120), tool=(225, 70, 95), end=(70, 160, 90))
+
 CASES = [
     # (ならび, 写し方)
     (["KV1", "KT1", "KT3", "KT6", "KT7", "D"], {}),
@@ -32,6 +34,15 @@ CASES = [
     (["KV2", "KT8", "KT9", "KT1", "KT2", "D"], dict(rot=22, light=0.27, cast=(0.91, 1.09, 0.97), bg="beige")),
     (["KV4", "KT3", "D"], dict(rot=35, persp=0.06, cast=(1.05, 1.07, 0.97), bg="gray", noise=8, jpeg=55)),
     (["KV4", "KT3", "KT4", "KT5", "KT2", "KT9", "D"], dict(s=2.0, rot=16, light=0.2, size=(1920, 1080))),
+    # 実物の写真に近いもの: 道具はピンク・値とおわりは緑、青い机に紫っぽい照明、まわりに物、つやの照り返し、
+    # 文字に本体の色が少しまざる、ななめから
+    (["KV3", "KT11", "KT12", "KT13", "D"], dict(s=5.0, rot=-8, persp=0.08, bg="navy", cast=(1.08, 0.9, 1.1), light=0.3,
+                                               colors=REAL_COLORS, text_tint=0.15, glare=1, shadow=0.3, clutter=3,
+                                               size=(1200, 1600), wall=2.5)),
+    (["KV2", "KT8", "KT9", "D"], dict(s=4.0, rot=170, persp=0.05, bg="navy", colors=REAL_COLORS, text_tint=0.25,
+                                     clutter=1, jpeg=60, lowres=0.7, size=(1080, 1920))),
+    (["KT1"], dict(s=5.2, rot=-7, bg="beige", colors=REAL_COLORS, text_tint=0.3, clutter=1, noise=9, jpeg=50,
+                   size=(720, 1280), wall=1.1, shadow=0.5)),
 ]
 
 

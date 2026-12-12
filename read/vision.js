@@ -3,14 +3,17 @@
 // 3D プリントのピース（puzzle/kit3d）を上から撮った写真 1 枚から、どのピースがどの順にならんでいるかを見分ける。
 // QR のように 1 つずつ裏返さなくてよい。つないだ列でも、1 つだけでも読める。
 //
-// しくみ（機械学習なし。ふつうのスマホのブラウザで 0.数秒）
-//  1. 色: 本体の色（値＝緑・道具＝青・おわり＝ピンク）のところを見つける。白い文字の穴はうめる。
+// しくみ（機械学習なし。ふつうのスマホのブラウザで 1〜2 秒）
+//  1. ピースのところ: 色は決めうちしない（刷った色・照明の色でいくらでも変わる）。明るさをのぞいた色みで、
+//     「そのまわりの机の色み」（ピースを外しながらぼかした平均）とちがうところをピースとみなす。白い文字の穴はうめる。
 //  2. 列: つながったかたまりごとに、長い向き（主軸）と、上下のふち（44 mm）を求める。
 //     ふちの高さで 1 mm が何ドットかわかるので、長さからピースの数がわかる（ピースは 64 mm ずつならぶ）。
-//  3. まっすぐにする: 列を 2 px/mm の横長の絵に切りなおす（ななめ・少しの台形はここで直る）。
-//  4. 文字: ピースごとに、白い文字を、STL と同じ計算で描いたテンプレート（puzzle/kit3d/vision.json）と
-//     くらべる（正規化相互相関。少しずらす・大きさを変えるのも試す）。色で候補をしぼる。
-//  5. 向き: 列をさかさまにしたほうも試し、緑が左はし・ピンクが右はしで、文字がよく合うほうにする。
+//     ななめ・台形・少し曲がった列は、ふちの直線と縦のふちの傾きで直して、ピースごとに 2 px/mm で切りなおす。
+//  3. 文字: 白いトップハット（太い明るいところを消し、細い白い線だけ残す）で文字を取り出し、
+//     STL と同じ計算で描いたテンプレート（puzzle/kit3d/vision.json）と、文字のある四角の中だけでくらべる
+//     （正規化相互相関。少しずらす・大きさを変えるのも試す）。ジョイントのすき間・穴・となりのピースは見ない。
+//  4. 並び: となりどうしの型が合う並びを、列ぜんたいでいちばん合うように選ぶ（ビタビ）。値は左はし・おわりは右はし。
+//     列をさかさまにしたほうも試す。自信がないピースは id を出さない（まちがったピースを出さない）。
 //
 // ブラウザでは window.PopCornVision、node では require で使える（tests/test_read_vision.py）。
 (function (root, factory) {
@@ -22,11 +25,13 @@
   const PIECE_W = 64; // mm
   const PIECE_D = 44; // mm
   const SEG_SIZE = 640; // 色を見る絵の長いほうのドット数
-  const SCALES = [0.93, 1.0, 1.07]; // 文字の大きさのずれ（台形・高さの読みちがい）
-  const MIN_SCORE = 0.4; // これより合わなければ「わからない」
-  const MIN_MARGIN = 0.035; // 2 番めの候補とこれだけ差がなければ「わからない」
+  const SCALES = [0.87, 0.93, 1.0, 1.07]; // 文字の大きさのずれ（台形・高さの読みちがい）
+  // 自信の決まり: よく合っていて（MIN_SCORE）2 番めの候補と差がある（MIN_MARGIN）か、
+  // 合い方はそこそこでも 2 番めと大きく差があるとき。実物の写真で、本物のピースは 0.55 以上、
+  // キーボードなどピースでないものは 0.45 以下だった
+  const MIN_SCORE = 0.5;
+  const MIN_MARGIN = 0.05;
 
-  const KIND_OF_COLOR = { green: "value", blue: "tool", pink: "end" };
 
   // ---------- テンプレート ----------
   function unpack(b64, n) {
@@ -36,6 +41,38 @@
       const byte = bin.charCodeAt(i >> 1);
       out[i] = ((i & 1 ? byte & 15 : byte >> 4) / 15);
     }
+    return out;
+  }
+
+  // 1 方向の、幅 2r+1 の最小（mx=false）/最大（mx=true）
+  function runFilter(a, w, h, r, horiz, mx) {
+    const out = new Float32Array(w * h);
+    const n = horiz ? w : h, m = horiz ? h : w;
+    const st = horiz ? 1 : w, line = horiz ? w : 1;
+    for (let j = 0; j < m; j += 1) {
+      const base = j * line;
+      for (let i = 0; i < n; i += 1) {
+        let v = mx ? -Infinity : Infinity;
+        const i0 = Math.max(0, i - r), i1 = Math.min(n - 1, i + r);
+        for (let q = i0; q <= i1; q += 1) {
+          const x = a[base + q * st];
+          if (mx ? x > v : x < v) v = x;
+        }
+        out[base + i * st] = v;
+      }
+    }
+    return out;
+  }
+
+  // 白いトップハット: 絵 − 開いた絵。太い明るいところ（ピースの面、穴から見える机、光の反射）は消え、
+  // 細い明るい線（文字）だけが残る。ピースごとの面の明るさのちがいにも左右されない
+  function topHat(a, w, h, r) {
+    let o = runFilter(a, w, h, r, true, false);
+    o = runFilter(o, w, h, r, false, false);
+    o = runFilter(o, w, h, r, true, true);
+    o = runFilter(o, w, h, r, false, true);
+    const out = new Float32Array(w * h);
+    for (let i = 0; i < out.length; i += 1) out[i] = a[i] - o[i];
     return out;
   }
 
@@ -96,6 +133,45 @@
   }
 
   // テンプレートの平均を引いて、長さ 1 にする（相関をとるとき、窓の側だけ正規化すればよい）
+  // 文字のある四角（0.25 より明るいところの外わく + pad）。imgs のどれかに文字があるところ全部
+  function textBox(imgs, w, h, pad) {
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (const a of imgs) {
+      for (let y = 0; y < h; y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          if (a[y * w + x] > 0.25) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        }
+      }
+    }
+    if (x1 < 0) return { x0: 0, y0: 0, x1: w - 1, y1: h - 1 };
+    return { x0: Math.max(0, x0 - pad), y0: Math.max(0, y0 - pad), x1: Math.min(w - 1, x1 + pad), y1: Math.min(h - 1, y1 + pad) };
+  }
+
+  // 四角 b だけを切り出し、平均 0・長さ 1 にする。くらべるのはこの四角の中だけ
+  // （ジョイントのすき間・となりのピース・ふちは、文字のないところにあるので見ない）
+  function patch(a, w, b) {
+    const rw = b.x1 - b.x0 + 1, rh = b.y1 - b.y0 + 1;
+    const t = new Float32Array(rw * rh);
+    for (let y = 0; y < rh; y += 1) for (let x = 0; x < rw; x += 1) t[y * rw + x] = a[(b.y0 + y) * w + b.x0 + x];
+    return { t: zeroMean(t), x0: b.x0, y0: b.y0, rw, rh };
+  }
+
+  // 和と 2 乗和の積分画像（窓の平均・ばらつきをすぐ出すため）
+  function integral(a, w, h) {
+    const W1 = w + 1;
+    const s = new Float64Array(W1 * (h + 1)), s2 = new Float64Array(W1 * (h + 1));
+    for (let y = 0; y < h; y += 1) {
+      let r = 0, r2 = 0;
+      for (let x = 0; x < w; x += 1) {
+        const v = a[y * w + x];
+        r += v; r2 += v * v;
+        s[(y + 1) * W1 + x + 1] = s[y * W1 + x + 1] + r;
+        s2[(y + 1) * W1 + x + 1] = s2[y * W1 + x + 1] + r2;
+      }
+    }
+    return { s, s2, W1 };
+  }
+
   function zeroMean(a) {
     let m = 0;
     for (let i = 0; i < a.length; i += 1) m += a[i];
@@ -110,15 +186,30 @@
 
   function prepare(json) {
     const [w, h] = json.size;
-    const list = json.templates.map((t) => {
-      const fine = blur3(unpack(t.text, w * h), w, h);
+    const base = json.templates.map((t) => {
+      const fine = blur3(topHat(unpack(t.text, w * h), w, h, HAT_R), w, h);
       const coarse = half(fine, w, h);
+      return { t, fine: SCALES.map((s) => scaleImage(fine, w, h, s)), coarse: SCALES.map((s) => scaleImage(coarse, w >> 1, h >> 1, s)) };
+    });
+    // くらべる四角は、同じ種類（値・道具・おわり）と型（v2・旧）のテンプレートで共通にする。
+    // （ほかの id の文字があるところも見るので、よけいな文字があるとちゃんと点が下がる）
+    const boxes = new Map();
+    const group = (t) => `${t.kind}/${t.variant}`;
+    for (const g of new Set(base.map((b) => group(b.t)))) {
+      const mine = base.filter((b) => group(b.t) === g);
+      boxes.set(g, {
+        fine: SCALES.map((_, si) => textBox(mine.map((b) => b.fine[si]), w, h, 3 * json.pxPerMm)),
+        coarse: SCALES.map((_, si) => textBox(mine.map((b) => b.coarse[si]), w >> 1, h >> 1, Math.round(1.5 * json.pxPerMm))),
+      });
+    }
+    const list = base.map(({ t, fine, coarse }) => {
+      const bx = boxes.get(group(t));
       return {
         id: t.id,
         kind: t.kind,
         variant: t.variant,
-        fine: SCALES.map((s) => zeroMean(scaleImage(fine, w, h, s))),
-        coarse: SCALES.map((s) => zeroMean(scaleImage(coarse, w >> 1, h >> 1, s))),
+        fine: fine.map((a, si) => patch(a, w, bx.fine[si])),
+        coarse: coarse.map((a, si) => patch(a, w >> 1, bx.coarse[si])),
         out: t.out || null,
         ins: t.in || [],
       };
@@ -126,36 +217,111 @@
     return { w, h, px: json.pxPerMm, list };
   }
 
-  // ---------- 色 ----------
-  // 0..1 の hue(0..360), sat, val
-  function hsv(r, g, b) {
-    const mx = Math.max(r, g, b);
-    const mn = Math.min(r, g, b);
-    const d = mx - mn;
-    let hue = 0;
-    if (d > 0) {
-      if (mx === r) hue = ((g - b) / d) % 6;
-      else if (mx === g) hue = (b - r) / d + 2;
-      else hue = (r - g) / d + 4;
-      hue *= 60;
-      if (hue < 0) hue += 360;
+  // ---------- ピースのところ ----------
+  // w の重みつきの、半径 r の箱の平均（重みが 0 のところは数えない）。積分画像で
+  function boxMean(v, w, sw, sh, r) {
+    const W1 = sw + 1;
+    const sv = new Float64Array(W1 * (sh + 1));
+    const sc = new Float64Array(W1 * (sh + 1));
+    for (let y = 0; y < sh; y += 1) {
+      let rv = 0, rc = 0;
+      for (let x = 0; x < sw; x += 1) {
+        const i = y * sw + x;
+        if (w[i]) { rv += v[i]; rc += 1; }
+        sv[(y + 1) * W1 + x + 1] = sv[y * W1 + x + 1] + rv;
+        sc[(y + 1) * W1 + x + 1] = sc[y * W1 + x + 1] + rc;
+      }
     }
-    return [hue, mx > 0 ? d / mx : 0, mx / 255];
+    const out = new Float32Array(sw * sh);
+    for (let y = 0; y < sh; y += 1) {
+      const y0 = Math.max(0, y - r), y1 = Math.min(sh, y + r + 1);
+      for (let x = 0; x < sw; x += 1) {
+        const x0 = Math.max(0, x - r), x1 = Math.min(sw, x + r + 1);
+        const c = sc[y1 * W1 + x1] - sc[y0 * W1 + x1] - sc[y1 * W1 + x0] + sc[y0 * W1 + x0];
+        const t = sv[y1 * W1 + x1] - sv[y0 * W1 + x1] - sv[y1 * W1 + x0] + sv[y0 * W1 + x0];
+        out[y * sw + x] = c > 0 ? t / c : NaN;
+      }
+    }
+    // まわりに机がない（ピースの中のまんなかなど）ところは、近くの値でうめる
+    for (let pass = 0; pass < 4; pass += 1) {
+      let missing = 0;
+      for (let i = 0; i < out.length; i += 1) {
+        if (!Number.isNaN(out[i])) continue;
+        const x = i % sw;
+        const nb = [x > 0 ? out[i - 1] : NaN, x < sw - 1 ? out[i + 1] : NaN, i >= sw ? out[i - sw] : NaN, i + sw < out.length ? out[i + sw] : NaN].filter((q) => !Number.isNaN(q));
+        if (nb.length) out[i] = nb.reduce((a2, b2) => a2 + b2, 0) / nb.length; else missing += 1;
+      }
+      if (!missing) break;
+    }
+    for (let i = 0; i < out.length; i += 1) if (Number.isNaN(out[i])) out[i] = 0;
+    return out;
   }
 
-  // 本体の色。0: ちがう 1: 緑 2: 青 3: ピンク
-  const COLOR_NAMES = [null, "green", "blue", "pink"];
-  // 写真ごとのホワイトバランス（いちばん明るいところを白とみなす）。recognize の初めに決める
-  let GAIN = [1, 1, 1];
-  function colorClass(r0, g0, b0) {
-    const r = Math.min(255, r0 * GAIN[0]), g = Math.min(255, g0 * GAIN[1]), b = Math.min(255, b0 * GAIN[2]);
-    const [hue, sat, val] = hsv(r, g, b);
-    // 色のこさ（いちばん大きい成分 − いちばん小さい成分）が小さいもの（暗い机・灰色・白い文字）は本体ではない
-    if (sat < 0.25 || val < 0.2 || sat * val < 0.14) return 0;
-    if (hue >= 88 && hue < 175) return 1;
-    if (hue >= 185 && hue < 260) return 2;
-    if ((hue >= 300 || hue < 10) && sat >= 0.3) return 3;
-    return 0;
+  // 机（写真でいちばん広い色）とちがう色のところを 1 にする（小さな絵 sw × sh）。
+  // 色は「明るさをのぞいた色み」（r−g, (r+g)/2−b）でくらべるので、机の影や明るさのむらは机のまま。
+  // 白い文字は机に近い色になることがあるが、ピースの中の穴なので、あとで穴うめする
+  function backgroundMask(img, k, sw, sh) {
+    const { data, width, height } = img;
+    const n = sw * sh;
+    const A = new Float32Array(n), B = new Float32Array(n), Lm = new Float32Array(n);
+    for (let y = 0; y < sh; y += 1) {
+      for (let x = 0; x < sw; x += 1) {
+        // 小さな絵の 1 ドットは、元の写真の k × k の平均
+        const x0 = Math.floor(x * k), y0 = Math.floor(y * k);
+        const x1 = Math.min(width, Math.max(x0 + 1, Math.floor((x + 1) * k)));
+        const y1 = Math.min(height, Math.max(y0 + 1, Math.floor((y + 1) * k)));
+        const st = Math.max(1, Math.floor((x1 - x0) / 3));
+        let r = 0, g = 0, b = 0, c = 0;
+        for (let yy = y0; yy < y1; yy += st) {
+          for (let xx = x0; xx < x1; xx += st) {
+            const p = (yy * width + xx) * 4;
+            r += data[p]; g += data[p + 1]; b += data[p + 2]; c += 1;
+          }
+        }
+        r /= c; g /= c; b /= c;
+        const i = y * sw + x;
+        A[i] = r - g;
+        B[i] = (r + g) / 2 - b;
+        Lm[i] = (r + g + b) / 3;
+      }
+    }
+    // 机の色みは照明のむらで場所ごとにかなり変わる（紫っぽい照明の下では、左は青・右は灰色など）ので、
+    // 「そのまわりの机の色み」をぼかして求め、それとのちがいで見る。
+    // 1 回めは、とても明るい・暗いところ以外を全部、机の候補にする（ピースは机より狭いので、ぼかせば机の色みが勝つ）。
+    // ピースと決まったところと、そのまわり（ふちの影や側面）を外しながらくり返す
+    const grow = Math.max(3, Math.round(Math.max(sw, sh) / 120));
+    const run = (RS) => {
+      let bg = new Uint8Array(n);
+      for (let i = 0; i < n; i += 1) bg[i] = Lm[i] > 15 ? 1 : 0;
+      const mask = new Uint8Array(n);
+      for (const R of RS) {
+        const la = boxMean(A, bg, sw, sh, R);
+        const lb = boxMean(B, bg, sw, sh, R);
+        const d = new Float32Array(n);
+        const ds = [];
+        for (let i = 0; i < n; i += 1) {
+          d[i] = Math.hypot(A[i] - la[i], B[i] - lb[i]);
+          if (bg[i] && (i % 5) === 0) ds.push(d[i]);
+        }
+        // 机のばらつきは、ふつうのところ（まんなか）で見る。照明のむらの強いところに引っぱられないように
+        const T = Math.min(45, Math.max(20, percentile(ds, 0.5) * 4.5));
+        for (let i = 0; i < n; i += 1) mask[i] = Lm[i] > 22 && d[i] > T ? 1 : 0;
+        let grown = mask;
+        for (let g = 0; g < grow; g += 1) grown = dilate(grown, sw, sh);
+        bg = new Uint8Array(n);
+        for (let i = 0; i < n; i += 1) bg[i] = Lm[i] > 15 && !grown[i] ? 1 : 0;
+      }
+      return mask;
+    };
+    const R = (q) => Math.max(8, Math.round(Math.max(sw, sh) / q));
+    // wide: ぼかしを大きい半径から始める。大きく写ったピースのまんなかも机とまちがえないが、照明のむらの強い机をピースとしがち。
+    // near: はじめから小さい半径。机のむらに強いが、大きなピースのまんなかを机としがち（まわりはピースになるので、あとの穴うめで戻る）。
+    // 両方がピースとしたところだけをピースにする
+    const wide = run([R(3), R(6), R(12), R(12)]);
+    const near = run([R(12), R(12), R(12), R(12)]);
+    const both = new Uint8Array(n);
+    for (let i = 0; i < n; i += 1) both[i] = wide[i] && near[i] ? 1 : 0;
+    return { mask: both, wide };
   }
 
   // ---------- 2 値の絵の処理 ----------
@@ -295,24 +461,49 @@
     }
     const ext = [];
     for (let b = 0; b < bins; b += 1) if (isFinite(top[b])) ext.push(bot[b] - top[b] + 1);
-    const full = percentile(ext, 0.8);
+    // 本体の高さ。列が少し曲がっていると、まんなかの区切りは高く見えるので、まんなか（中央値）を使う
+    const full = percentile(ext, 0.5);
     // 本体のところ（高さが本体いっぱい）だけで、上と下のふちに直線を当てはめる（少しの台形も直す）
     const bx = [], bt = [], bb = [];
     for (let b = 0; b < bins; b += 1) {
       if (!isFinite(top[b])) continue;
-      if (bot[b] - top[b] + 1 < full * 0.88) continue;
+      if (bot[b] - top[b] + 1 < full * 0.8) continue; // 出っぱり（いちばん広くても本体の 6 割）はのぞく
       bx.push(umin + (b + 0.5) * bw);
       bt.push(top[b] - 0.5);
       bb.push(bot[b] + 0.5);
     }
     const lt = fitLine(bx, bt);
     const lb = fitLine(bx, bb);
+    // 両はしのふちの傾き（ななめから撮ると、ピースの縦のふちが主軸に直角でなくなる＝文字が斜体のように見える）。
+    // はしのピースの上下の帯（くぼみ・出っぱりのない、まんなかをさけたところ）だけで、はしの位置を v ごとに見る
+    const edgeShear = (atStart) => {
+      const ue = atStart ? umin : umax;
+      const t = lt.a + lt.b * ue, b = lb.a + lb.b * ue, h = b - t;
+      const near = h * 1.2;
+      const best = new Map();
+      for (let j = 0; j < pts.length; j += 1) {
+        if (Math.abs(us[j] - ue) > near) continue;
+        const f = (vs[j] - t) / h;
+        if (!((f > 0.06 && f < 0.28) || (f > 0.72 && f < 0.94))) continue;
+        const key = Math.round(vs[j]);
+        const cur = best.get(key);
+        if (cur === undefined || (atStart ? us[j] < cur : us[j] > cur)) best.set(key, us[j]);
+      }
+      if (best.size < 6) return 0;
+      const vsK = [...best.keys()], usK = vsK.map((v) => best.get(v));
+      const line = fitLine(vsK, usK); // u = a + b v
+      return Math.max(-0.35, Math.min(0.35, line.b));
+    };
+    const shearStart = edgeShear(true), shearEnd = edgeShear(false);
     // 本体（高さがいっぱいのところ）のはし。出っぱりは本体より細いので、出っぱりのある側は本体のはしより外にのびる
     const b0 = bx.length ? bx[0] - bw / 2 : umin;
     const b1 = bx.length ? bx[bx.length - 1] + bw / 2 : umax;
     const u0 = umin, u1 = umax;
     return {
       b0: b0 * k, b1: b1 * k,
+      shear: { u0: umin * k, u1: umax * k, s0: shearStart, s1: shearEnd },
+      // 本体のところの、主軸にそった区切りごとの上下のふち（ピースごとに少し傾いていても合わせるため）
+      bins: { u: bx.map((v) => v * k), top: bt.map((v) => v * k), bot: bb.map((v) => v * k) },
       // 元の写真の座標へ（k: 低い解像度 → 元）
       mx: mx * k, my: my * k, ex, ey, nx, ny,
       u0: u0 * k, u1: u1 * k,
@@ -352,143 +543,121 @@
   }
 
   // ---------- 列を切りなおす ----------
-  const MARGIN = 6; // mm。上下左右にこれだけ広く切る（ずらして合わせるため）
+  const MARGIN = 6; // mm。上下にこれだけ広く切る（ずらして合わせるため）
+  const HAT_R = 3; // トップハットの半径（2 px/mm で 3.5 mm 幅。文字の線より太く、面より細く）
+  const MARGIN_X = 15; // mm。左右はもっと広く（ななめから撮る・つなぎ目の遊びで、ピースの区切りは 1 cm くらいずれる）
   const TAB_GUESS = 16; // mm。右はしのピースの出っぱりの長さ（型で 10〜24 mm。わからないときのめやす）
 
-  // 列を (totalMm + 2*MARGIN) × (44 + 2*MARGIN) mm の絵にする。stretch: 列の絵の 1 mm が、写真の上で何 mm ぶんか
-  function rectify(img, g, totalMm, stretch, px, seg) {
-    const w = Math.round((totalMm + 2 * MARGIN) * px);
-    const h = Math.round((PIECE_D + 2 * MARGIN) * px);
-    const minc = new Float32Array(w * h); // いちばん小さい色の成分（白い文字は大きい、色のついた本体は小さい）
-    const cls = new Uint8Array(w * h);
+  // ピース i（読む向きで左から）のまわりを、そのピースの上下のふちに合わせて切りだし、白さ（0..1）にする。
+  // つないだ列は、つなぎ目の遊びで少しずつ曲がるので、ピースごとに近くのふちだけで直線を当てはめなおす
+  function cellWhiteness(img, g, seg, i, flip, totalMm, stretch, px) {
+    const cw = Math.round((PIECE_W + 2 * MARGIN_X) * px);
+    const ch = Math.round((PIECE_D + 2 * MARGIN) * px);
+    // 読む向きの x → 元の向きの x（mm）
+    const xr0 = i * PIECE_W - MARGIN_X, xr1 = (i + 1) * PIECE_W + MARGIN_X;
+    const xu = (xr) => (flip ? totalMm - xr : xr);
+    const ua = uAt(g, Math.min(xu(xr0), xu(xr1)) * stretch);
+    const ub = uAt(g, Math.max(xu(xr0), xu(xr1)) * stretch);
+    const sel = [];
+    g.bins.u.forEach((u, j) => { if (u >= ua && u <= ub) sel.push(j); });
+    let top = g.top, bot = g.bot;
+    if (sel.length >= 6) {
+      const us = sel.map((j) => g.bins.u[j]);
+      const lt = fitLine(us, sel.map((j) => g.bins.top[j]));
+      const lb = fitLine(us, sel.map((j) => g.bins.bot[j]));
+      // 高さが大きくずれるとき（ふちが欠けて見えるなど）は、列ぜんたいの直線にする
+      const um = (ua + ub) / 2;
+      const hl = (lb.a + lb.b * um) - (lt.a + lt.b * um);
+      const hg = (g.bot.a + g.bot.b * um) - (g.top.a + g.top.b * um);
+      if (Math.abs(hl / hg - 1) < 0.12) { top = lt; bot = lb; }
+    }
     const { data, width, height } = img;
-    const rgb = [0, 0, 0];
-    for (let y = 0; y < h; y += 1) {
-      const ymm = (y + 0.5) / px - MARGIN;
-      for (let x = 0; x < w; x += 1) {
-        const xmm = ((x + 0.5) / px - MARGIN) * stretch;
-        const [ix, iy] = toImage(g, xmm, ymm);
-        const i = y * w + x;
+    const out = new Float32Array(cw * ch).fill(-1);
+    for (let y = 0; y < ch; y += 1) {
+      const yr = (y + 0.5) / px - MARGIN;
+      const ym = flip ? PIECE_D - yr : yr;
+      for (let x = 0; x < cw; x += 1) {
+        const xm = xu(xr0 + (x + 0.5) / px) * stretch;
+        let u = uAt(g, xm);
+        const t = top.a + top.b * u;
+        const bb = bot.a + bot.b * u;
+        const v = t + (bb - t) * ym / PIECE_D;
+        // ななめから撮ったときの、縦のふちの傾き（両はしの傾きを、あいだはなめらかにつなぐ）
+        const sh = g.shear.s0 + (g.shear.s1 - g.shear.s0) * Math.min(1, Math.max(0, (u - g.shear.u0) / ((g.shear.u1 - g.shear.u0) || 1)));
+        u += sh * (v - (t + bb) / 2);
+        const ix = g.mx + u * g.ex + v * g.nx;
+        const iy = g.my + u * g.ey + v * g.ny;
         if (ix < 0 || iy < 0 || ix > width - 1 || iy > height - 1) continue;
-        // ピースの外（机）は文字ではないので見ない
         const mx = Math.min(seg.w - 1, Math.floor(ix / seg.k)), my = Math.min(seg.h - 1, Math.floor(iy / seg.k));
-        if (!seg.m[my * seg.w + mx]) continue;
+        if (!seg.m[my * seg.w + mx] || seg.hole[my * seg.w + mx]) continue; // ピースの外・穴（机）は文字ではない
         const x0 = Math.floor(ix), y0 = Math.floor(iy);
         const x1 = Math.min(x0 + 1, width - 1), y1 = Math.min(y0 + 1, height - 1);
         const fx = ix - x0, fy = iy - y0;
+        let mn = 255;
         for (let c = 0; c < 3; c += 1) {
-          rgb[c] = (data[(y0 * width + x0) * 4 + c] * (1 - fx) + data[(y0 * width + x1) * 4 + c] * fx) * (1 - fy)
+          const val = (data[(y0 * width + x0) * 4 + c] * (1 - fx) + data[(y0 * width + x1) * 4 + c] * fx) * (1 - fy)
             + (data[(y1 * width + x0) * 4 + c] * (1 - fx) + data[(y1 * width + x1) * 4 + c] * fx) * fy;
+          if (val < mn) mn = val;
         }
-        minc[i] = Math.min(rgb[0], rgb[1], rgb[2]);
-        cls[i] = colorClass(rgb[0], rgb[1], rgb[2]);
+        out[y * cw + x] = mn;
       }
     }
-    return { w, h, px, minc, cls, stretch, totalMm };
-  }
-
-  // 向き flip のときの、列の絵の (x, y) のドット → 切りなおした絵のドット
-  function at(r, x, y, flip) {
-    return flip ? (r.h - 1 - y) * r.w + (r.w - 1 - x) : y * r.w + x;
-  }
-
-  // ピース i（左から）の色。いちばん多い本体の色
-  function cellColor(r, i, flip) {
-    const counts = [0, 0, 0, 0];
-    const px = r.px;
-    const x0 = Math.round((MARGIN + i * PIECE_W + 16) * px);
-    const x1 = Math.min(r.w, Math.round((MARGIN + i * PIECE_W + PIECE_W - 4) * px));
-    const y0 = Math.round((MARGIN + 3) * px);
-    const y1 = Math.round((MARGIN + PIECE_D - 3) * px);
-    for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) counts[r.cls[at(r, x, y, flip)]] += 1;
-    let best = 1;
-    for (let c = 2; c < 4; c += 1) if (counts[c] > counts[best]) best = c;
-    return counts[best] > Math.max(1, (x1 - x0) * (y1 - y0)) * 0.15 ? COLOR_NAMES[best] : null;
-  }
-
-  // 写真の上で、列のはしの色（はしから 3〜12 mm の本体）
-  function endColor(img, g, L, fromStart) {
-    const counts = [0, 0, 0, 0];
-    for (let xmm = 3; xmm <= 12; xmm += 1.5) {
-      for (const ymm of [6, 11, 33, 38]) {
-        const [ix, iy] = toImage(g, fromStart ? xmm : L - xmm, ymm);
-        const x = Math.round(ix), y = Math.round(iy);
-        if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
-        const p = (y * img.width + x) * 4;
-        counts[colorClass(img.data[p], img.data[p + 1], img.data[p + 2])] += 1;
-      }
-    }
-    let best = 1;
-    for (let c = 2; c < 4; c += 1) if (counts[c] > counts[best]) best = c;
-    return counts[best] >= 8 ? COLOR_NAMES[best] : null;
-  }
-
-  // ピース i のまわりを切りだし、白さ（0..1）にする
-  function cellWhiteness(r, i, flip) {
-    const px = r.px;
-    const cw = Math.round((PIECE_W + 2 * MARGIN) * px);
-    const ch = r.h;
-    const ox = Math.round(i * PIECE_W * px);
-    const out = new Float32Array(cw * ch);
-    for (let y = 0; y < ch; y += 1) {
-      for (let x = 0; x < cw; x += 1) {
-        const sx = Math.min(r.w - 1, ox + x);
-        out[y * cw + x] = r.minc[at(r, sx, y, flip)];
-      }
-    }
-    // 本体の中（まんなか）で、暗いほう（本体）と明るいほう（文字）
+    // 読まなかったところ（机・穴）は、まわりの面と同じ明るさにする（トップハットでふちが文字に見えないように）
+    const seen = [];
+    for (let j = 0; j < out.length; j += 3) if (out[j] >= 0) seen.push(out[j]);
+    const body = seen.length ? percentile(seen, 0.3) : 0;
+    for (let j = 0; j < out.length; j += 1) if (out[j] < 0) out[j] = body;
+    const hat = topHat(out, cw, ch, HAT_R);
+    // 本体の中（まんなか）で、文字の明るさの目安
     const vals = [];
-    const m = Math.round(MARGIN * px);
+    const m = Math.round(MARGIN * px), mxp = Math.round(MARGIN_X * px);
     for (let y = m + 2 * px; y < ch - m - 2 * px; y += 2) {
-      for (let x = m + 10 * px; x < cw - m - 3 * px; x += 2) vals.push(out[y * cw + x]);
+      for (let x = mxp + 4 * px; x < cw - mxp - 4 * px; x += 2) vals.push(hat[y * cw + x]);
     }
     const lo = percentile(vals, 0.4);
-    const hi = Math.max(lo + 25, percentile(vals, 0.985));
-    for (let j = 0; j < out.length; j += 1) out[j] = Math.min(1, Math.max(0, (out[j] - lo) / (hi - lo)));
-    return { a: blur3(out, cw, ch), w: cw, h: ch, contrast: hi - lo };
+    const hi = Math.max(lo + 12, percentile(vals, 0.985));
+    for (let j = 0; j < hat.length; j += 1) hat[j] = Math.min(1, Math.max(0, (hat[j] - lo) / (hi - lo)));
+    return { a: blur3(hat, cw, ch), w: cw, h: ch, contrast: hi - lo };
   }
 
-  // 窓 (ox, oy) と、平均 0・長さ 1 のテンプレートの相関
-  function ncc(a, aw, ox, oy, t, tw, th, sd) {
+  // テンプレート（四角 p）を (ox, oy) に置いたときの、四角の中だけの正規化相関
+  function ncc(a, aw, I, ox, oy, p) {
+    const X = ox + p.x0, Y = oy + p.y0;
+    const { s, s2, W1 } = I;
+    const q = (arr) => arr[(Y + p.rh) * W1 + X + p.rw] - arr[Y * W1 + X + p.rw] - arr[(Y + p.rh) * W1 + X] + arr[Y * W1 + X];
+    const sum = q(s), sum2 = q(s2);
+    const sd = Math.sqrt(Math.max(0, sum2 - (sum * sum) / (p.rw * p.rh)));
+    if (sd < 1e-6) return 0;
     let dot = 0;
-    for (let y = 0; y < th; y += 1) {
-      const row = (oy + y) * aw + ox;
-      const trow = y * tw;
-      for (let x = 0; x < tw; x += 1) dot += a[row + x] * t[trow + x];
+    const t = p.t;
+    for (let y = 0; y < p.rh; y += 1) {
+      const row = (Y + y) * aw + X;
+      const trow = y * p.rw;
+      for (let x = 0; x < p.rw; x += 1) dot += a[row + x] * t[trow + x];
     }
-    return sd > 1e-6 ? dot / sd : 0;
-  }
-
-  function windowSd(a, aw, ox, oy, tw, th) {
-    let s = 0, s2 = 0;
-    for (let y = 0; y < th; y += 1) {
-      const row = (oy + y) * aw + ox;
-      for (let x = 0; x < tw; x += 1) { const v = a[row + x]; s += v; s2 += v * v; }
-    }
-    return Math.sqrt(Math.max(0, s2 - (s * s) / (tw * th)));
+    return dot / sd;
   }
 
   // 1 つのピースを、候補のテンプレートとくらべる。id → いちばんよい相関
   function matchCell(cell, T, cands) {
-    const m = Math.round(MARGIN * T.px);
-    // あらく（1 px/mm）: ±5 mm ずらす
+    const m = Math.round(MARGIN * T.px), mx = Math.round(MARGIN_X * T.px);
+    // あらく（1 px/mm）: 横に ±14 mm、縦に ±5 mm ずらす（大きさは 1 倍だけ。くわしく見るときに変える）
     const coarse = half(cell.a, cell.w, cell.h);
     const cw = cell.w >> 1;
+    const Ic = integral(coarse, cw, cell.h >> 1);
+    const If = integral(cell.a, cell.w, cell.h);
     const tw = T.w >> 1, th = T.h >> 1;
-    const cm = m >> 1;
-    const R = 5;
+    const cm = m >> 1, cmx = mx >> 1;
+    const RX = 14, RY = 5, S1 = SCALES.indexOf(1);
     const best = new Map(); // id → {score, dx, dy, si}
-    for (let dy = -R; dy <= R; dy += 1) {
-      for (let dx = -R; dx <= R; dx += 1) {
-        const ox = cm + dx, oy = cm + dy;
+    for (let dy = -RY; dy <= RY; dy += 1) {
+      for (let dx = -RX; dx <= RX; dx += 1) {
+        const ox = cmx + dx, oy = cm + dy;
         if (ox < 0 || oy < 0 || ox + tw > cw || oy + th > (cell.h >> 1)) continue;
-        const sd = windowSd(coarse, cw, ox, oy, tw, th);
         for (const t of cands) {
-          for (let si = 0; si < SCALES.length; si += 1) {
-            const s = ncc(coarse, cw, ox, oy, t.coarse[si], tw, th, sd);
-            const b = best.get(t.id);
-            if (!b || s > b.score) best.set(t.id, { score: s, dx, dy, si });
-          }
+          const s = ncc(coarse, cw, Ic, ox, oy, t.coarse[S1]);
+          const b = best.get(t.id);
+          if (!b || s > b.score) best.set(t.id, { score: s, dx, dy, si: S1 });
         }
       }
     }
@@ -500,12 +669,12 @@
       let bestS = -1;
       for (const t of cands) {
         if (t.id !== id) continue;
-        for (let si = Math.max(0, c.si - 1); si <= Math.min(SCALES.length - 1, c.si + 1); si += 1) {
+        for (let si = 0; si < SCALES.length; si += 1) {
           for (let dy = -3; dy <= 3; dy += 1) {
             for (let dx = -3; dx <= 3; dx += 1) {
-              const ox = m + c.dx * 2 + dx, oy = m + c.dy * 2 + dy;
+              const ox = mx + c.dx * 2 + dx, oy = m + c.dy * 2 + dy;
               if (ox < 0 || oy < 0 || ox + T.w > cell.w || oy + T.h > cell.h) continue;
-              const s = ncc(cell.a, cell.w, ox, oy, t.fine[si], T.w, T.h, windowSd(cell.a, cell.w, ox, oy, T.w, T.h));
+              const s = ncc(cell.a, cell.w, If, ox, oy, t.fine[si]);
               if (s > bestS) bestS = s;
             }
           }
@@ -563,45 +732,21 @@
   function recognize(img, T) {
     const t0 = Date.now();
     const { width, height, data } = img;
-    // 1. 色を見る小さな絵
+    // 1. ピースのところを見つける（小さな絵で）。ピースの色は決めうちしない（刷った色・照明の色でいくらでも変わる）。
+    //    写真でいちばん広い色（机）とちがう色のところをピースとみなす
     const k = Math.max(1, Math.max(width, height) / SEG_SIZE);
     const sw = Math.max(1, Math.round(width / k));
     const sh = Math.max(1, Math.round(height / k));
-    const mask = new Uint8Array(sw * sh);
-    // ホワイトバランス: 色の薄いところ（机・白い文字）のうち明るいほうを灰色にそろえる。
-    // 色かぶりの照明でも緑・青・ピンクを見分けるため。色の濃いピースは使わない（ピンクで赤が強いと、まちがえる）
-    GAIN = [1, 1, 1];
-    {
-      const samples = [];
-      for (let y = 0; y < sh; y += 2) {
-        for (let x = 0; x < sw; x += 2) {
-          const p = (Math.min(height - 1, Math.floor((y + 0.5) * k)) * width + Math.min(width - 1, Math.floor((x + 0.5) * k))) * 4;
-          const r = data[p], g = data[p + 1], b = data[p + 2];
-          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-          if (mx > 40 && mx < 250 && (mx - mn) / mx < 0.25) samples.push([r, g, b, r + g + b]);
-        }
-      }
-      if (samples.length > 50) {
-        samples.sort((a, b) => b[3] - a[3]);
-        const top = samples.slice(0, Math.max(20, Math.round(samples.length * 0.3)));
-        const mean = [0, 1, 2].map((c) => top.reduce((acc, v) => acc + v[c], 0) / top.length);
-        const avg = (mean[0] + mean[1] + mean[2]) / 3;
-        GAIN = mean.map((v) => Math.min(1.25, Math.max(0.8, avg / Math.max(1, v))));
-      }
-    }
-    for (let y = 0; y < sh; y += 1) {
-      for (let x = 0; x < sw; x += 1) {
-        const ix = Math.min(width - 1, Math.floor((x + 0.5) * k));
-        const iy = Math.min(height - 1, Math.floor((y + 0.5) * k));
-        const p = (iy * width + ix) * 4;
-        mask[y * sw + x] = colorClass(data[p], data[p + 1], data[p + 2]) ? 1 : 0;
-      }
-    }
+    const { mask, wide } = backgroundMask(img, k, sw, sh);
     let m = fillHoles(dilate(mask, sw, sh), sw, sh);
     m = erode(erode(m, sw, sh), sw, sh);
     m = dilate(m, sw, sh);
     const comps = components(m, sw, sh).filter((pts) => pts.length >= sw * sh * 0.004);
-    const seg = { m, w: sw, h: sh, k };
+    // ピースの中で机の色のところ（ジョイントの穴から見える机）。細い文字は消えて、穴だけ残るように開く
+    let hole = new Uint8Array(sw * sh);
+    for (let i = 0; i < hole.length; i += 1) hole[i] = m[i] && !wide[i] ? 1 : 0;
+    hole = dilate(dilate(dilate(erode(erode(hole, sw, sh), sw, sh), sw, sh), sw, sh), sw, sh);
+    const seg = { m, hole, w: sw, h: sh, k };
 
     // id ごとのテンプレートの情報（型）
     const info = new Map();
@@ -624,51 +769,41 @@
         if (x === 0 || y === 0 || x === sw - 1 || y === sh - 1) { clipped = true; break; }
       }
 
-      // 2. 向き・ピースの数の候補。緑は左はし、ピンクは右はし。出っぱり（本体より細い）のある側が右はし
-      const first = endColor(img, g, L, true);
-      const last = endColor(img, g, L, false);
+      // 2. 向き・ピースの数の候補。どちらの向きも試して、文字がよく合うほうにする。
+      //    出っぱり（本体より細い）のある側が右はし（読む向きのおわり）。おわりのピースなら右はしは平ら
       const tabAtStart = lengthMm(g, g.b0); // 写真の上で始まり側の、本体の外にのびたところ（mm）
       const tabAtEnd = L - lengthMm(g, g.b1);
-      let flips = [false, true];
-      if (first === "green" || last === "pink") flips = [false];
-      else if (last === "green" || first === "pink") flips = [true];
-      else if (tabAtEnd > 6 && tabAtStart < 3) flips = [false];
-      else if (tabAtStart > 6 && tabAtEnd < 3) flips = [true];
       let best = null;
-      for (const flip of flips) {
-        const right = flip ? first : last;
+      for (const flip of [false, true]) {
         const tab = flip ? tabAtStart : tabAtEnd;
-        const extra = right === "pink" ? 0 : Math.min(26, Math.max(8, tab || TAB_GUESS));
+        const other = flip ? tabAtEnd : tabAtStart;
+        const extra = tab > 5 ? Math.min(26, tab) : 0;
+        // 左はし（値・道具のくぼみ側）に出っぱりがはっきりあるなら、この向きではない
+        const geomPenalty = other > 8 && tab < 4 ? 0.06 : 0;
         const raw = (L - extra) / PIECE_W;
         const ns = new Set([Math.max(1, Math.round(raw))]);
         const frac = raw - Math.floor(raw);
-        if (Math.abs(frac - 0.5) < 0.22) { ns.add(Math.max(1, Math.floor(raw))); ns.add(Math.ceil(raw)); }
+        if (Math.abs(frac - 0.5) < 0.25) { ns.add(Math.max(1, Math.floor(raw))); ns.add(Math.ceil(raw)); }
         for (const n of ns) {
           const totalMm = n * PIECE_W + extra;
-          const r = rectify(img, g, totalMm, L / totalMm, T.px, seg);
           // flip のときは列の絵をさかさまに読む。出っぱりのぶん extra は、どちらの向きでも読む向きの右はしにある
           const options = [];
-          const colors = [];
-          let colorOk = true;
           for (let i = 0; i < n; i += 1) {
-            const sub = r;
-            const color = cellColor(sub, i, flip);
-            colors.push(color);
-            if (color === "green" && i !== 0) colorOk = false;
-            if (color === "pink" && i !== n - 1) colorOk = false;
-            const kind = color ? KIND_OF_COLOR[color] : null;
-            const cands = T.list.filter((t) => !kind || t.kind === kind);
-            const cell = cellWhiteness(sub, i, flip);
-            const scores = cell.contrast < 30 ? new Map() : matchCell(cell, T, cands);
+            // 値は左はしだけ、おわりは右はしだけ（つないだ列のとき）
+            const cands = T.list.filter((t) => n === 1
+              || (t.kind === "value" ? i === 0 : t.kind === "end" ? i === n - 1 : true));
+            const cell = cellWhiteness(img, g, seg, i, flip, totalMm, L / totalMm, T.px);
+            const scores = cell.contrast < 12 ? new Map() : matchCell(cell, T, cands);
             const opts = [...scores.entries()].map(([id, score]) => ({ ...info.get(id), score }));
-            if (!opts.length) opts.push({ id: null, kind, out: null, ins: new Set(), score: 0 });
+            if (!opts.length) opts.push({ id: null, kind: null, out: null, ins: new Set(), score: 0 });
             options.push(opts);
           }
           const dec = decode(options);
-          const mean = dec.total / n - (colorOk ? 0 : 0.3);
-          if (!best || mean > best.mean) best = { flip, n, extra, totalMm, r, dec, colors, mean };
+          const mean = dec.total / n - geomPenalty;
+          if (!best || mean > best.mean) best = { flip, n, extra, totalMm, dec, mean };
         }
       }
+      // 文字がどこにも合わないかたまり（キーボード・ペン・手など）は、ピースではないので見ない
       if (!best) continue;
       const { flip, n, totalMm } = best;
       const stretch = L / totalMm;
@@ -679,18 +814,20 @@
       const cells = best.dec.picks.map((p, i) => {
         const o = p.option;
         const x = i * PIECE_W;
-        const ok = o.id && ((o.score >= MIN_SCORE && p.margin >= MIN_MARGIN) || (o.score >= 0.25 && p.margin >= 0.08));
+        const ok = o.id && ((o.score >= MIN_SCORE && p.margin >= MIN_MARGIN) || (o.score >= 0.4 && p.margin >= 0.12));
         return {
           id: ok ? o.id : null,
           guess: o.id,
-          kind: o.kind || (best.colors[i] ? KIND_OF_COLOR[best.colors[i]] : null),
-          color: best.colors[i],
+          kind: o.kind || null,
           score: Math.round(o.score * 1000) / 1000,
           margin: Math.round(p.margin * 1000) / 1000,
           corners: [corner(x, 0), corner(x + PIECE_W, 0), corner(x + PIECE_W, PIECE_D), corner(x, PIECE_D)],
           alternatives: p.alternatives.map((a) => ({ id: a.o.id, score: Math.round(a.o.score * 1000) / 1000 })),
         };
       });
+      // 文字がはっきり合うピースが 1 つもないかたまり（キーボード・ペン・手など）は、ピースではないので見ない
+      if (!cells.some((c) => c.id)) continue;
+      if (best.dec.picks.reduce((a2, p) => a2 + p.option.score, 0) / n < 0.42) continue;
       const start = corner(0, PIECE_D / 2);
       const end = corner(n * PIECE_W, PIECE_D / 2);
       rows.push({ n, L, mmPx: scaleAt(g, g.u0), cells, start, dir: [end[0] - start[0], end[1] - start[1]], size: pts.length });
@@ -712,5 +849,5 @@
     };
   }
 
-  return { prepare, recognize, colorClass };
+  return { prepare, recognize };
 });
