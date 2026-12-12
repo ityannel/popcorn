@@ -16,6 +16,7 @@ const SOURCE_FILES = [
   "pop_ai.py",
   "cli.py",
   "migrate.py",
+  "migration_hints.py",
   "modules.py",
   "testing.py",
 ];

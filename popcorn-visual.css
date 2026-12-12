@@ -807,6 +807,7 @@ body.is-resizing-workspace {
 
 .diagnostic-message {
   min-width: 0;
+  white-space: pre-line; /* エラーのあとの「ヒント:」を次の行に出す */
   color: var(--text);
   line-height: 1.55;
 }

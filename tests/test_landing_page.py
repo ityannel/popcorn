@@ -110,7 +110,8 @@ def test_error_examples(tmp_path, capsys):
     for case in data["cases"]:
         code, out = run(tmp_path, capsys, case["code"])
         assert code == 1
-        assert out == case["error"], case["id"]
+        # 紹介サイトに出すのはエラーの行。そのあとに「ヒント:」の行が続くことがある
+        assert out.split("\n")[0] == case["error"], case["id"]
         line, start, end = case["mark"]
         assert 0 <= start < end <= len(case["code"].split("\n")[line])
 

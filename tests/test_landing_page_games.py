@@ -63,7 +63,9 @@ def test_quiz(tmp_path, capsys, quiz):
 
 @pytest.mark.parametrize("bug", GAMES["bugs"], ids=lambda b: b["code"])
 def test_bugs(tmp_path, capsys, bug):
-    assert run(tmp_path, capsys, bug["code"]) == (1, bug["error"])
+    code, out = run(tmp_path, capsys, bug["code"])
+    # ゲームに出すのはエラーの行。そのあとに「ヒント:」の行が続くことがある
+    assert (code, out.split("\n")[0]) == (1, bug["error"])
     assert run(tmp_path, capsys, bug["fixed"]) == (0, bug["output"])
     assert bug["code"] != bug["fixed"]
 

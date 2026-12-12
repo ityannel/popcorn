@@ -20,6 +20,7 @@ from .ast_nodes import FunctionCallNode, FunctionDefNode
 from .environment import Environment
 from .evaluator import Evaluator, EvaluatorError, PopCornError
 from .lexer import Lexer, LexerError
+from .migration_hints import attach_syntax_hint, with_hint
 from .parser import ParseError, Parser
 
 TEST_FILE_SUFFIXES = ("_test.pop", "_test.popcorn")
@@ -68,7 +69,7 @@ def _describe_error(exc: BaseException) -> tuple[str, str, int | None]:
     if isinstance(exc, PopCornError):
         if exc.err_type == "AssertionError":
             return FAILED, exc.message, exc.line
-        return ERROR, f"{exc.err_type}: {exc.message}", exc.line
+        return ERROR, with_hint(f"{exc.err_type}: {exc.message}", exc), exc.line
     if isinstance(exc, (LexerError, ParseError, EvaluatorError, OSError)):
         return ERROR, format_error(exc), getattr(exc, "line", None)
     name = type(exc).__name__
@@ -118,6 +119,7 @@ async def run_test_source(source: str, path: str = "<source>", args: list[str] |
         result.tap_lines = [tok.line for tok in tokens if tok.type == "STREAM_OP" and tok.value == ">?>"]
         program = Parser(tokens).parse()
     except (LexerError, ParseError) as exc:
+        attach_syntax_hint(exc, source)
         _, result.error, result.error_line = _describe_error(exc)
         return result
 

@@ -134,6 +134,8 @@
     if (match) return `「${match[1]}」は ${match[2]} なので、その中のフィールドは Update で書きかえられません`;
     match = message.match(/^Invalid regular expression for (\w+): (.+)$/);
     if (match) return `${match[1]} の正規表現が正しくありません（${match[2]}）`;
+    match = message.match(/^'>> (\w+)' only stores the value under the name '\w+'; to call the process, write '>> (\w+)'$/);
+    if (match) return `「>> ${match[1]}」は、値に ${match[1]} という名前を付けるだけで、表示も計算もしません。処理を呼ぶときは「>> ${match[2]}」と大文字で書きます`;
     match = message.match(/^Unexpected character (.+)$/);
     if (match) return `使用できない文字 ${match[1]} があります。`;
     match = message.match(/^Unexpected token ([^(]+)\s*\((.*)\)$/);
@@ -224,7 +226,15 @@
     return null;
   }
 
+  // エラーのあとの「ヒント:」の行（他の言語の書き方への案内）は、日本語なので、そのまま続ける
   function localizeError(value) {
+    const lines = String(value ?? "").trim().split("\n");
+    const hints = lines.slice(1).map((line) => line.trim()).filter((line) => line.startsWith("ヒント:"));
+    const main = localizeMessage(lines[0]);
+    return hints.length ? `${main}\n${hints.join("\n")}` : main;
+  }
+
+  function localizeMessage(value) {
     const original = String(value ?? "").trim();
     if (!original) return "不明なエラーが発生しました。";
 

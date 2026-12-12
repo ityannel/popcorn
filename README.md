@@ -42,6 +42,12 @@ popcorn program.pop
 
 Start the REPL by running `popcorn` without a file. Use `:quit` to exit.
 
+Coming from Python or JavaScript? When you write `x = 5`, `if`, `def`, `&&`,
+`print(...)` or `True`, the error is followed by a `ヒント:` line that shows
+the PopCorn way (`5 >> x.`), and unknown names get a "did you mean" suggestion.
+`"hi" >> print.` prints a warning, because it names the value `print` instead
+of displaying it. The VS Code extension shows the same hints as diagnostics.
+
 From a source checkout, `python popcorn.py program.pop` is also supported.
 
 ## Test

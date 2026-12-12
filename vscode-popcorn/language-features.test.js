@@ -65,10 +65,54 @@ assert.ok(kinds.includes("undefined-variable"));
 assert.ok(kinds.includes("missing-terminator"));
 assert.ok(kinds.includes("implicit-variable-scope"));
 
-const caseCollisionDiagnostics = analyzeDocument("1 >> map.");
+// あとで使う名前なら、大文字・小文字だけのちがいを知らせる（使わないなら、下の process-name-as-variable）
+const caseCollisionDiagnostics = analyzeDocument("1 >> map.\nmap >> Display.");
 assert.ok(caseCollisionDiagnostics.some(diagnostic =>
     diagnostic.kind === "standard-name-case-collision"
 ));
+
+// Python や JavaScript の書き方
+function firstOfKind(text, kind) {
+    return analyzeDocument(text).find(diagnostic => diagnostic.kind === kind);
+}
+const printAssignment = firstOfKind('"hi" >> print.', "process-name-as-variable");
+assert.ok(printAssignment);
+assert.strictEqual(printAssignment.severity, "warning");
+assert.strictEqual(printAssignment.start, '"hi" >> '.length);
+assert.ok(printAssignment.message.includes(">> Display"));
+assert.ok(firstOfKind("1 >> map.", "process-name-as-variable").message.includes(">> Map"));
+assert.ok(!firstOfKind('"hi" >> print.\nprint >> Display.', "process-name-as-variable"));
+assert.ok(!firstOfKind("[1, 2] >> Sum >> sum.", "process-name-as-variable"));
+
+for (const [text, expected] of [
+    ["x = 5.", "'5 >> x.'"],
+    ["1 >> x.\nx += 1.", "'x + 1 >> x.'"],
+    ["if x > 3:", "Check:"],
+    ["for i in xs:", "Map:"],
+    ["def add(a, b):", "pop AddTwo:"],
+    ["function add(a, b) {", "pop AddTwo:"],
+    ["true && false >> Display.", "'and'"],
+    ["true || false >> Display.", "'or'"],
+    ["1 === 1 >> Display.", "'=='"],
+    ["xs >> Map(x => x * 2) >> Display.", "@"],
+    ['print("hi").', "'値 >> Display.'"],
+    ['"abc".upper() >> Display.', ".method()"]
+]) {
+    const diagnostic = firstOfKind(text, "other-language-syntax");
+    assert.ok(diagnostic, text);
+    assert.ok(diagnostic.message.includes(expected), `${text}: ${diagnostic.message}`);
+}
+for (const text of [
+    "1 >> x.\nx >> Check:\n    when x >= 1 and x != 2: \"ok\"\n    else: \"no\"\n>> y.\ny >> Display.",
+    '"a = b && c, if" >> Display. // x = 1',
+    "1 >?> Display >!> 0 >> y.\ny >> Display.",
+    "{\"a\": 1.5} >> d.\nd >> Display."
+]) {
+    assert.ok(!firstOfKind(text, "other-language-syntax"), text);
+}
+assert.ok(firstOfKind("True >> Display.", "unknown-process").message.includes("'true'"));
+assert.ok(firstOfKind("None >> Display.", "unknown-process").message.includes("'null'"));
+assert.ok(firstOfKind("xs >> Len >> Display.", "unknown-process").message.includes(">> Length"));
 
 const updateSource = [
     "users >> Map as user:",

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .evaluator import Evaluator, EvaluatorError, PopCornError
 from .lexer import Lexer, LexerError
+from .migration_hints import assignment_warnings, attach_syntax_hint, with_hint
 from .migrate import MigrationError, migrate_braces
 from .modules import VirtualModuleLoader
 from .parser import ParseError, Parser
@@ -17,24 +18,33 @@ from .version import DISPLAY_VERSION, VERSION
 
 
 def parse_source(source: str):
-    return Parser(Lexer(source).tokenize()).parse()
+    """source を構文木にする。文法エラーには、他の言語の書き方へのヒント（exc.hint）を付ける。"""
+    try:
+        return Parser(Lexer(source).tokenize()).parse()
+    except (LexerError, ParseError) as exc:
+        raise attach_syntax_hint(exc, source)
 
 
 def get_ast_json(source: str) -> str:
     try:
         return json.dumps(parse_source(source).to_dict(), ensure_ascii=False)
     except (LexerError, ParseError) as exc:
-        return json.dumps({"error": str(exc)}, ensure_ascii=False)
+        return json.dumps({"error": with_hint(str(exc), exc)}, ensure_ascii=False)
 
 
 def get_warnings(source: str) -> list[str]:
-    """文法は正しいが、注意したほうがよい点（いまは、単一引用符の文字列の中の {…}）。"""
+    """文法は正しいが、注意したほうがよい点。
+
+    * 単一引用符の文字列の中の {…}（補間されない）
+    * `"hi" >> print.` のような、処理のつもりの小文字の名前への代入（表示されない）
+    """
     try:
         lexer = Lexer(source)
-        lexer.tokenize()
-    except LexerError:
+        tokens = lexer.tokenize()
+        program = Parser(tokens).parse()
+    except (LexerError, ParseError):
         return []
-    return list(lexer.warnings)
+    return list(lexer.warnings) + assignment_warnings(program)
 
 
 async def evaluate(
@@ -65,9 +75,9 @@ async def evaluate(
 
 def format_error(exc: Exception) -> str:
     if isinstance(exc, (LexerError, ParseError)):
-        return f"SyntaxError: {exc}"
+        return with_hint(f"SyntaxError: {exc}", exc)
     if isinstance(exc, PopCornError):
-        return f"{exc.err_type}: {exc.message}"
+        return with_hint(f"{exc.err_type}: {exc.message}", exc)
     if isinstance(exc, EvaluatorError):
         return f"RuntimeError: {exc}"
     if isinstance(exc, OSError):
@@ -176,6 +186,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.ast:
             print(get_ast_json(source))
         else:
+            for warning in get_warnings(source):
+                print(warning, file=sys.stderr)
             asyncio.run(evaluate(source, args=args.args, path=args.file))
         return 0
     except MigrationError as exc:

@@ -9,6 +9,7 @@ from typing import Any
 
 from .ast_nodes import *
 from .environment import Environment
+from .migration_hints import attach_syntax_hint, unknown_function_hint, unknown_variable_hint
 from .modules import FileModuleLoader, ModuleLoader
 
 _SKIPPED = object()
@@ -31,6 +32,24 @@ def _ensure_recursion_limit() -> None:
             pass
 
 
+def _visible_names(env: Environment, kind: str) -> set:
+    """env から見える名前（kind は "variables" か "functions"）。「もしかして」の候補に使う。"""
+    names: set = set()
+    scope = env
+    while scope is not None:
+        names.update(getattr(scope, kind))
+        scope = scope.parent
+    return names
+
+
+def _module_error(kind, shown: str, exc: Exception, source: str) -> Exception:
+    """`Use` で読んだファイルの文法エラーに、ファイル名とヒントを付ける。"""
+    hint = getattr(attach_syntax_hint(exc, source), "hint", None)
+    error = kind(f"{shown}: {exc}")
+    error.hint = hint
+    return error
+
+
 def _too_deep_error() -> "PopCornError":
     return PopCornError(
         "RuntimeError",
@@ -49,6 +68,7 @@ class PopCornError(EvaluatorError):
         self.message = message
         self.line = line
         self.column = column
+        self.hint: str | None = None  # 他の言語の書き方へのヒント（migration_hints）
         super().__init__(f"{err_type}: {message}")
 
 
@@ -383,9 +403,9 @@ class Evaluator:
         try:
             program = Parser(Lexer(source).tokenize()).parse()
         except LexerError as exc:
-            raise LexerError(f"{shown}: {exc}") from None
+            raise _module_error(LexerError, shown, exc, source) from None
         except ParseError as exc:
-            raise ParseError(f"{shown}: {exc}") from None
+            raise _module_error(ParseError, shown, exc, source) from None
 
         module_env = Environment()
         previous_module = self.current_module
@@ -715,7 +735,9 @@ class Evaluator:
         try:
             return env.get_var(node.name)
         except NameError:
-            raise PopCornError("NameError", f"Variable '{node.name}' is not defined.")
+            error = PopCornError("NameError", f"Variable '{node.name}' is not defined.")
+            error.hint = unknown_variable_hint(node.name, _visible_names(env, "variables"))
+            raise error
 
     async def eval_ImplicitVariableNode(self, node: ImplicitVariableNode, env: Environment):
         return env.get_current()
@@ -923,7 +945,9 @@ class Evaluator:
                 raise
             return res
 
-        raise PopCornError("NameError", f"Function '{name}' is not defined.")
+        error = PopCornError("NameError", f"Function '{name}' is not defined.")
+        error.hint = unknown_function_hint(name, _visible_names(env, "functions"))
+        raise error
 
     async def eval_ArgumentListNode(self, node: ArgumentListNode, env: Environment):
         res = []
