@@ -3220,6 +3220,7 @@ doubled >> Display.`;
       files[next] = files[from];
       delete files[from];
     }
+    const users = isFolder(from) ? [] : filesUsing(from).filter((file) => file !== next);
     openTabs = openTabs.map(remap);
     activeFile = remap(activeFile);
     if (activeFile !== SPEC_FILE && (fileMode(activeFile) !== "text") !== viewerActive) showFile(activeFile);
@@ -3229,7 +3230,30 @@ doubled >> Display.`;
     persistFiles();
     renderExplorer();
     focusSelectedItem();
+    if (users.length) {
+      const names = users.map(remap).map(baseOf);
+      showToast(`${names.slice(0, 2).join("、")}${names.length > 2 ? ` ほか${names.length - 2}件` : ""} の Use は「${baseOf(from)}」のままです。新しい名前に直してください`, 6000);
+    }
     return true;
+  }
+
+  // `"lib.pop" >> Use.` で、path のファイルを読んでいるファイル。
+  function filesUsing(path) {
+    const normalize = (p) => {
+      const out = [];
+      p.split("/").forEach((part) => {
+        if (part === "..") out.pop();
+        else if (part && part !== ".") out.push(part);
+      });
+      return out.join("/");
+    };
+    return Object.keys(files).filter((file) => {
+      if (file === path || fileMode(file) !== "text" || typeof files[file] !== "string") return false;
+      return [...files[file].matchAll(/"([^"{}\n]+)"\s*>>\s*Use\b/g)].some(([, written]) => {
+        const resolved = written.startsWith("/") ? normalize(written) : normalize(joinPath(parentOf(file), written));
+        return resolved === path;
+      });
+    });
   }
 
   function movePath(from, folder) {
@@ -3344,12 +3368,43 @@ doubled >> Display.`;
     elements.newFolderButton.addEventListener("click", () => newFolder());
     elements.renameButton.addEventListener("click", () => renameSelected());
     elements.deleteButton.addEventListener("click", () => deleteSelected());
+    // 選んであるファイルの名前を、もう一度クリック（タップ）すると、その場で名前を変えられる。
+    // ダブルクリックと見分けるため、マウスでは少し待ってから始める。
+    let renameTimer = null;
+    let pressWasOnSelected = false;
+    let pressPointer = "mouse";
+    const cancelClickRename = () => { clearTimeout(renameTimer); renameTimer = null; };
+    elements.fileList.addEventListener("pointerdown", (event) => {
+      pressPointer = event.pointerType || "mouse";
+      const item = event.target.closest(".file-item[data-path]");
+      const focused = elements.fileList.contains(document.activeElement);
+      pressWasOnSelected = Boolean(item && item.dataset.kind === "file" && item.dataset.path === selected
+        && item.dataset.path === activeFile && (focused || pressPointer !== "mouse"));
+    });
+    elements.fileList.addEventListener("keydown", cancelClickRename, true);
+    elements.fileList.addEventListener("dragstart", cancelClickRename, true);
+    elements.fileList.addEventListener("dblclick", cancelClickRename);
     elements.fileList.addEventListener("click", (event) => {
+      cancelClickRename();
       if (event.target.closest(".editing")) return;
       if (event.target.closest("[data-spec]")) { selected = SPEC_FILE; openSpec(); return; }
       const button = event.target.closest("[data-path]");
       if (!button) return;
       const path = button.dataset.path;
+      const onName = Boolean(event.target.closest(".file-name"));
+      if (pressWasOnSelected && onName && event.detail <= 1 && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        pressWasOnSelected = false;
+        if (pressPointer === "mouse") {
+          renameTimer = setTimeout(() => {
+            renameTimer = null;
+            if (selected === path && activeFile === path && !editing) renameSelected(path);
+          }, 450);
+        } else {
+          renameSelected(path);
+        }
+        return;
+      }
+      pressWasOnSelected = false;
       if (button.dataset.kind === "folder") {
         selected = path;
         toggleFolder(path);
@@ -3619,11 +3674,11 @@ doubled >> Display.`;
     window.addEventListener("resize", hide);
   }
 
-  function showToast(message) {
+  function showToast(message, duration = 2300) {
     clearTimeout(toastTimer);
     elements.toast.textContent = message;
     elements.toast.classList.add("visible");
-    toastTimer = setTimeout(() => elements.toast.classList.remove("visible"), 2300);
+    toastTimer = setTimeout(() => elements.toast.classList.remove("visible"), duration);
   }
 
   function bindTabKeyboard(tablist, selector, activate) {

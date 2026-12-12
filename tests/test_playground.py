@@ -71,3 +71,13 @@ def test_playground_shows_images_instead_of_editing_their_bytes():
     assert 'id="mediaView"' in page
     assert "image/*" in page
     assert '"file-media"' in icons and '"file-binary"' in icons
+
+
+def test_playground_renames_a_file_by_clicking_its_selected_name():
+    application = (ROOT / "playground.js").read_text(encoding="utf-8")
+    # 選んであるファイルの名前をもう一度クリックすると改名。ダブルクリックとは見分ける
+    assert "pressWasOnSelected" in application
+    assert 'event.target.closest(".file-name")' in application
+    assert 'addEventListener("dblclick", cancelClickRename)' in application
+    # 改名したファイルを Use しているファイルがあれば知らせる
+    assert "function filesUsing(path)" in application
