@@ -404,21 +404,42 @@
   }
 
   // できれば本物の写真（ImageCapture。Android の Chrome など）、だめなら動画の 1 コマ
-  async function grabPhoto() {
-    const track = stream && stream.getVideoTracks()[0];
-    if (track && "ImageCapture" in window && facing !== "user") {
-      try {
-        const blob = await Promise.race([
-          new window.ImageCapture(track).takePhoto(),
-          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 2500)),
-        ]);
-        return await createImageBitmap(blob);
-      } catch { /* 動画の 1 コマにする */ }
-    }
+  // 写真のもと。ふだんは画面に見えている動画の 1 コマ（見えているとおりに読める）。
+  // 読めないピースがあったら、カメラの写真（takePhoto。画素が多い）や、少しあとのコマでもう一度読む
+  function videoFrame() {
     const video = $("video");
     if (video.readyState < 2 || !video.videoWidth) return null;
     return video;
   }
+
+  async function takePhoto() {
+    const track = stream && stream.getVideoTracks()[0];
+    if (!track || !("ImageCapture" in window) || facing === "user") return null;
+    try {
+      const cap = new window.ImageCapture(track);
+      const blob = await Promise.race([
+        // 暗い部屋でフラッシュが光ると、文字が照り返しで消えるので切る
+        cap.takePhoto({ fillLightMode: "off" }).catch(() => cap.takePhoto()),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 2500)),
+      ]);
+      return await createImageBitmap(blob);
+    } catch {
+      return null;
+    }
+  }
+
+  // 結果のよさ: 読めたピースがぜんぶ id つきか、そのうえで読めたピースの数と合い方
+  function goodness(result) {
+    const ps = result.pieces;
+    if (!ps.length) return -1;
+    const known = ps.filter((p) => p.id).length;
+    const score = ps.reduce((a, p) => a + (p.id ? p.score : 0), 0);
+    return (known === ps.length ? 1000 : 0) + (result.clipped ? 0 : 500) + known * 10 + score;
+  }
+
+  // これ以上とりなおさなくてよい結果: はみ出しがなく、全部読めて、値とおわりの両方がある（そのまま動かせる）
+  const complete = (result) => !result.clipped && result.pieces.length > 0 && result.pieces.every((p) => p.id)
+    && result.pieces.some((p) => p.kind === "value") && result.pieces.some((p) => p.kind === "end");
 
   function toImageData(source) {
     const sw = source.videoWidth || source.width;
@@ -439,13 +460,23 @@
     $("shutterBtn").classList.add("busy");
     updateShutter();
     try {
-      const source = fileBlob ? await createImageBitmap(fileBlob) : await grabPhoto();
-      if (!source) return;
-      const { canvas: photo, image } = toImageData(source);
-      // ボタンの絵が変わるのを先に見せてから、重い計算をする
-      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-      const result = window.PopCornVision.recognize(image, vision);
-      if (DEBUG) console.log("[vision]", photo.width, photo.height, JSON.stringify(result.rows));
+      const tries = fileBlob
+        ? [async () => createImageBitmap(fileBlob)]
+        : [async () => videoFrame(), takePhoto, async () => { await new Promise((r) => setTimeout(r, 120)); return videoFrame(); }];
+      let best = null;
+      for (const get of tries) {
+        const source = await get();
+        if (!source) continue;
+        const { canvas: photo, image } = toImageData(source);
+        // ボタンの絵が変わるのを先に見せてから、重い計算をする
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+        const result = window.PopCornVision.recognize(image, vision);
+        if (DEBUG) console.log("[vision]", photo.width, photo.height, JSON.stringify(result.rows), JSON.stringify(result.pieces.map((q) => [q.guess, q.score, q.margin])));
+        if (!best || goodness(result) > goodness(best.result)) best = { photo, result };
+        if (complete(result)) break;
+      }
+      if (!best) return;
+      const { photo, result } = best;
       showSnap(photo, result);
       applyPhoto(result);
     } catch (e) {

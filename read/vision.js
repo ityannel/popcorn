@@ -764,9 +764,10 @@
       if (!(s0 > 0) || g.heightPx < 18) continue;
       const L = lengthMm(g);
       if (L < PIECE_W * 0.75 || L > PIECE_W * 13) continue;
+      let touches = false; // 写真のはしにかかっている（はみ出している）
       for (const i of pts) {
         const x = i % sw, y = (i / sw) | 0;
-        if (x === 0 || y === 0 || x === sw - 1 || y === sh - 1) { clipped = true; break; }
+        if (x === 0 || y === 0 || x === sw - 1 || y === sh - 1) { touches = true; break; }
       }
 
       // 2. 向き・ピースの数の候補。どちらの向きも試して、文字がよく合うほうにする。
@@ -830,6 +831,7 @@
       if (best.dec.picks.reduce((a2, p) => a2 + p.option.score, 0) / n < 0.42) continue;
       const start = corner(0, PIECE_D / 2);
       const end = corner(n * PIECE_W, PIECE_D / 2);
+      if (touches) clipped = true; // ピースと決まった列だけ（はしのキーボードなどは数えない）
       rows.push({ n, L, mmPx: scaleAt(g, g.u0), cells, start, dir: [end[0] - start[0], end[1] - start[1]], size: pts.length });
     }
 
