@@ -156,66 +156,9 @@ b { font-weight: 400; color: var(--pink); }
   position: relative;
   width: var(--fw);
   height: var(--fh);
-  /* 枠の外を暗くする */
-  box-shadow: 0 0 0 200vmax rgba(15, 26, 61, 0.7);
+  /* 目には見えない（カメラの上に枠を描かない） */
   transform: translateY(-4dvh);
-  animation: breathe 2.6s steps(4) infinite;
 }
-
-@keyframes breathe {
-  0%, 100% { transform: translateY(-4dvh) scale(1); }
-  50% { transform: translateY(-4dvh) scale(1.012); }
-}
-
-.ring {
-  position: absolute;
-  inset: -6px;
-  width: calc(100% + 12px);
-  height: calc(100% + 12px);
-  overflow: visible;
-}
-
-.ring path { fill: none; }
-
-.ring-base {
-  stroke: rgba(255, 255, 255, 0.3);
-  stroke-width: 3;
-  stroke-dasharray: 6 6;
-}
-
-.ring-trail, .ring-comet {
-  stroke: var(--accent);
-  stroke-linecap: square;
-  opacity: 0;
-}
-.ring-trail { stroke-width: 12; filter: blur(5px); }
-.ring-comet { stroke-width: 6; }
-
-/* 四すみはドット絵のかぎ */
-.corner {
-  position: absolute;
-  width: 34px;
-  height: 34px;
-  border: 0 solid #fff;
-  transition: border-color 0.2s steps(2);
-}
-.corner::after {
-  content: "";
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  background: var(--yellow);
-}
-.corner.tl { top: -3px; left: -3px; border-top-width: 6px; border-left-width: 6px; }
-.corner.tr { top: -3px; right: -3px; border-top-width: 6px; border-right-width: 6px; }
-.corner.bl { bottom: -3px; left: -3px; border-bottom-width: 6px; border-left-width: 6px; }
-.corner.br { bottom: -3px; right: -3px; border-bottom-width: 6px; border-right-width: 6px; }
-.corner.tl::after { top: 6px; left: 6px; }
-.corner.tr::after { top: 6px; right: 6px; }
-.corner.bl::after { bottom: 6px; left: 6px; }
-.corner.br::after { bottom: 6px; right: 6px; }
-
-.frame.wait .corner { border-color: rgba(255, 255, 255, 0.5); }
 
 .frame-label {
   position: absolute;
@@ -242,7 +185,6 @@ b { font-weight: 400; color: var(--pink); }
   30%, 50%, 70% { transform: translate(-8px, -4dvh); }
   40%, 60% { transform: translate(8px, -4dvh); }
 }
-.frame.shake .corner { border-color: var(--bad); }
 
 /* ---------- 上の案内 ---------- */
 .hud {

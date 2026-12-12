@@ -115,39 +115,11 @@
     return seq.map((id) => blocks.get(id).code).join(" ");
   }
 
-  // ---------- 枠の演出 ----------
-  // 枠のまわりの線。光が回るのは上のまんなかから時計回り
-  function ringPath(x, y, w, h, r) {
-    const cx = x + w / 2;
-    return [
-      `M ${cx} ${y}`,
-      `H ${x + w - r}`, `A ${r} ${r} 0 0 1 ${x + w} ${y + r}`,
-      `V ${y + h - r}`, `A ${r} ${r} 0 0 1 ${x + w - r} ${y + h}`,
-      `H ${x + r}`, `A ${r} ${r} 0 0 1 ${x} ${y + h - r}`,
-      `V ${y + r}`, `A ${r} ${r} 0 0 1 ${x + r} ${y}`,
-      "Z",
-    ].join(" ");
-  }
-
-  function sizeRing() {
-    const frame = $("frame");
-    const w = frame.offsetWidth + 12;
-    const h = frame.offsetHeight + 12;
-    const svg = $("ring");
-    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-    const d = ringPath(6, 6, w - 12, h - 12, 0);
-    for (const path of svg.querySelectorAll("path")) path.setAttribute("d", d);
-  }
-
-  // 読めたとき：光が枠のまわりをぬるっと 1 周して、枠全体が光ってから消える
+  // ---------- 読めたときの演出 ----------
+  // カメラの上に枠は描かない（見えない .frame は、QR を読む場所（画面のまんなか）と、名前を出す場所に使う）
+  // 読めたとき：読んだブロックの名前が画面のまんなかにふわっと出て消える
   function celebrateRead(block) {
     const color = KIND_COLOR[block.kind];
-    const comet = $("ringComet");
-    const trail = $("ringTrail");
-    comet.style.stroke = color;
-    trail.style.stroke = color;
-    for (const c of document.querySelectorAll(".corner")) c.style.borderColor = color;
-    setTimeout(() => { for (const c of document.querySelectorAll(".corner")) c.style.borderColor = ""; }, 900);
 
     const label = $("frameLabel");
     label.textContent = displayCode(block);
@@ -155,32 +127,9 @@
     label.style.background = color === KIND_COLOR.tool ? "#e8efff" : "#fffdf6";
 
     if (reducedMotion) {
-      comet.animate([{ opacity: 1, strokeDasharray: "100 0" }, { opacity: 0, strokeDasharray: "100 0" }], { duration: 700 });
       label.animate([{ opacity: 1, transform: "translate(-50%, -50%) scale(1)" }, { opacity: 0, transform: "translate(-50%, -50%) scale(1)" }], { duration: 900 });
       return;
     }
-    const ease = "cubic-bezier(0.65, 0, 0.25, 1)";
-    // 頭（短い光）が 1 周しながら伸びて、最後に枠いっぱいになる
-    comet.animate([
-      { opacity: 0, strokeDasharray: "4 96", strokeDashoffset: 0 },
-      { opacity: 1, strokeDasharray: "26 74", strokeDashoffset: -30, offset: 0.25 },
-      { opacity: 1, strokeDasharray: "60 40", strokeDashoffset: -100, offset: 0.7 },
-      { opacity: 1, strokeDasharray: "100 0", strokeDashoffset: -130, offset: 0.82 },
-      { opacity: 0, strokeDasharray: "100 0", strokeDashoffset: -130 },
-    ], { duration: 1150, easing: ease });
-    trail.animate([
-      { opacity: 0, strokeDasharray: "2 98", strokeDashoffset: 6 },
-      { opacity: 0.9, strokeDasharray: "30 70", strokeDashoffset: -24, offset: 0.3 },
-      { opacity: 0.9, strokeDasharray: "100 0", strokeDashoffset: -124, offset: 0.8 },
-      { opacity: 0, strokeDasharray: "100 0", strokeDashoffset: -124 },
-    ], { duration: 1250, easing: ease });
-    // 枠がぷにっと弾む
-    $("frame").animate([
-      { transform: "translateY(-4dvh) scale(1)" },
-      { transform: "translateY(-4dvh) scale(1.045)", offset: 0.22 },
-      { transform: "translateY(-4dvh) scale(0.985)", offset: 0.5 },
-      { transform: "translateY(-4dvh) scale(1)" },
-    ], { duration: 620, easing: "ease-out", composite: "replace" });
     // 読んだブロックの名前がふわっと出て消える
     label.animate([
       { opacity: 0, transform: "translate(-50%, -50%) scale(0.6)" },
@@ -645,7 +594,6 @@
     // インカメは鏡のように見せる（枠はまんなかなので読む場所は変わらない）
     video.classList.toggle("front", facing === "user");
     await video.play().catch(() => {});
-    sizeRing();
     if ("BarcodeDetector" in window) {
       try {
         const formats = await window.BarcodeDetector.getSupportedFormats();
@@ -799,8 +747,6 @@
       event.preventDefault();
       answerInput($("sheetInputBox").value);
     });
-    sizeRing();
-    window.addEventListener("resize", sizeRing);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "visible") return;
       if (stream) keepAwake();
