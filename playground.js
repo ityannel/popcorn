@@ -2798,6 +2798,355 @@ doubled >> Display.`;
     elements.characterStatus.textContent = size;
   }
 
+  // ---- 画像の編集（回転・反転・切り抜き・大きさ・形式の変換） ----
+  // 編集はすぐファイルへ保存し、元に戻すための履歴をファイルごとに持つ（このタブを開いている間だけ）。
+  const imageHistory = new Map();
+  const ENCODABLE = {};
+  const FORMATS = [
+    { type: "image/png", ext: "png", label: "PNG" },
+    { type: "image/jpeg", ext: "jpg", label: "JPEG" },
+    { type: "image/webp", ext: "webp", label: "WebP" },
+  ];
+
+  function canEncode(type) {
+    if (!(type in ENCODABLE)) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      ENCODABLE[type] = canvas.toDataURL(type).startsWith(`data:${type}`);
+    }
+    return ENCODABLE[type];
+  }
+
+  function historyOf(path) {
+    if (!imageHistory.has(path)) imageHistory.set(path, { undo: [], redo: [] });
+    return imageHistory.get(path);
+  }
+
+  function imageSource(content) {
+    return DATA_URL.test(content) ? content : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(content)}`;
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = src;
+    });
+  }
+
+  function makeCanvas(width, height) {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width));
+    canvas.height = Math.max(1, Math.round(height));
+    const context = canvas.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    return { canvas, context };
+  }
+
+  function encodeCanvas(canvas, type) {
+    if (type === "image/jpeg") {
+      const { canvas: flat, context } = makeCanvas(canvas.width, canvas.height);
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, flat.width, flat.height);
+      context.drawImage(canvas, 0, 0);
+      return flat.toDataURL(type, 0.92);
+    }
+    return canvas.toDataURL(type, 0.92);
+  }
+
+  function storeImage(path, content, { record = true } = {}) {
+    if (dataUrlBytes(content).length > MAX_BINARY_BYTES) {
+      showToast(`編集した画像が大きすぎて保存できません（${formatBytes(MAX_BINARY_BYTES)} まで）`);
+      return false;
+    }
+    const before = files[path];
+    files[path] = content;
+    if (!persistFiles()) { files[path] = before; return false; }
+    if (record) {
+      const history = historyOf(path);
+      history.undo.push(before);
+      if (history.undo.length > 30) history.undo.shift();
+      history.redo = [];
+    }
+    if (activeFile === path) showFile(path);
+    return true;
+  }
+
+  async function editImage(path, draw, message) {
+    const content = files[path];
+    const type = DATA_URL.exec(content ?? "")?.[1];
+    if (!type) return;
+    let image;
+    try { image = await loadImage(content); } catch { showToast("画像を読み込めませんでした"); return; }
+    const canvas = draw(image);
+    if (!canvas) return;
+    const output = canEncode(type) ? type : "image/png";
+    if (!storeImage(path, encodeCanvas(canvas, output))) return;
+    if (output !== type) {
+      const next = uniquePath(path.replace(/\.[^./]*$/, "") + ".png");
+      imageHistory.set(next, imageHistory.get(path));
+      imageHistory.delete(path);
+      relocate(path, next);
+      showToast(`${message}。この形式のままでは保存できないので、PNG にしました`);
+      return;
+    }
+    showToast(message);
+  }
+
+  function rotateImage(path, quarter) {
+    return editImage(path, (image) => {
+      const { canvas, context } = makeCanvas(image.naturalHeight, image.naturalWidth);
+      context.translate(canvas.width / 2, canvas.height / 2);
+      context.rotate((quarter * Math.PI) / 2);
+      context.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
+      return canvas;
+    }, quarter > 0 ? "右に回しました" : "左に回しました");
+  }
+
+  function flipImage(path, horizontal) {
+    return editImage(path, (image) => {
+      const { canvas, context } = makeCanvas(image.naturalWidth, image.naturalHeight);
+      context.translate(horizontal ? canvas.width : 0, horizontal ? 0 : canvas.height);
+      context.scale(horizontal ? -1 : 1, horizontal ? 1 : -1);
+      context.drawImage(image, 0, 0);
+      return canvas;
+    }, horizontal ? "左右を反転しました" : "上下を反転しました");
+  }
+
+  function cropImage(path, box) {
+    return editImage(path, (image) => {
+      const { canvas, context } = makeCanvas(box.width, box.height);
+      context.drawImage(image, box.x, box.y, box.width, box.height, 0, 0, canvas.width, canvas.height);
+      return canvas;
+    }, `${box.width} × ${box.height} に切り抜きました`);
+  }
+
+  function resizeImage(path, width, height, crisp) {
+    return editImage(path, (image) => {
+      const { canvas, context } = makeCanvas(width, height);
+      context.imageSmoothingEnabled = !crisp;
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvas;
+    }, `${width} × ${height} にしました`);
+  }
+
+  async function convertImage(path, format) {
+    let image;
+    try { image = await loadImage(imageSource(files[path] ?? "")); } catch { showToast("画像を読み込めませんでした"); return; }
+    const { canvas, context } = makeCanvas(image.naturalWidth, image.naturalHeight);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const content = encodeCanvas(canvas, format.type);
+    if (dataUrlBytes(content).length > MAX_BINARY_BYTES) {
+      showToast(`変換した画像が大きすぎて保存できません（${formatBytes(MAX_BINARY_BYTES)} まで）`);
+      return;
+    }
+    const next = uniquePath(path.replace(/\.[^./]*$/, "") + `.${format.ext}`);
+    files[next] = content;
+    if (!persistFiles()) { delete files[next]; return; }
+    openFile(next);
+    showToast(`${format.label} にして「${baseOf(next)}」に保存しました`);
+  }
+
+  function stepImageHistory(path, backward) {
+    const history = historyOf(path);
+    const from = backward ? history.undo : history.redo;
+    const to = backward ? history.redo : history.undo;
+    if (!from.length) return;
+    const current = files[path];
+    const target = from.pop();
+    to.push(current);
+    if (!storeImage(path, target, { record: false })) { to.pop(); from.push(target); return; }
+    showToast(backward ? "元に戻しました" : "やり直しました");
+  }
+
+  const ICON_FLIP_V = '<svg class="ci-svg" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><g transform="rotate(90 8 8)">' + /<svg[^>]*>([\s\S]*)<\/svg>/.exec(PopIcons.icon("mirror"))?.[1] + "</g></svg>";
+  const ICON_ROTATE_LEFT = '<svg class="ci-svg" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><g transform="matrix(-1 0 0 1 16 0)">' + /<svg[^>]*>([\s\S]*)<\/svg>/.exec(PopIcons.icon("refresh"))?.[1] + "</g></svg>";
+
+  function imageToolbar(editable) {
+    const button = (action, label, icon, disabled = false) => `<button type="button" class="icon-btn" data-image-action="${action}" title="${label}" aria-label="${label}"${disabled ? " disabled" : ""}>${icon}</button>`;
+    const off = !editable;
+    return `<div class="media-toolbar" role="toolbar" aria-label="画像の編集">${[
+      button("rotate-left", "左に回す", ICON_ROTATE_LEFT, off),
+      button("rotate-right", "右に回す", PopIcons.icon("refresh"), off),
+      button("flip-h", "左右に反転", PopIcons.icon("mirror"), off),
+      button("flip-v", "上下に反転", ICON_FLIP_V, off),
+      '<span class="media-toolbar-rule" aria-hidden="true"></span>',
+      button("crop", "切り抜く", PopIcons.icon("crop"), off),
+      button("resize", "大きさを変える", PopIcons.icon("resize"), off),
+      button("convert", "形式を変えて保存", PopIcons.icon("export")),
+      '<span class="media-toolbar-rule" aria-hidden="true"></span>',
+      button("undo", "元に戻す（Ctrl+Z）", PopIcons.icon("discard"), true),
+      button("redo", "やり直す（Ctrl+Shift+Z）", PopIcons.icon("redo"), true),
+      off ? '<span class="media-toolbar-note">SVG は形式を変えると編集できます</span>' : "",
+    ].join("")}</div><form class="media-panel" hidden></form>`;
+  }
+
+  function renderImage(path, content, name, size) {
+    const view = elements.mediaView;
+    const editable = DATA_URL.test(content);
+    view.tabIndex = -1;
+    view.innerHTML = `${imageToolbar(editable)}<div class="media-stage fit"><img class="media-image" alt="${escapeHtml(name)}" draggable="false"><div class="media-crop-box" hidden></div></div><p class="media-caption" aria-live="polite"></p>`;
+    const stage = view.querySelector(".media-stage");
+    const image = view.querySelector(".media-image");
+    const caption = view.querySelector(".media-caption");
+    const panel = view.querySelector(".media-panel");
+    const cropBox = view.querySelector(".media-crop-box");
+    const history = historyOf(path);
+    view.querySelector("[data-image-action=\"undo\"]").disabled = !history.undo.length;
+    view.querySelector("[data-image-action=\"redo\"]").disabled = !history.redo.length;
+    let crop = null;
+
+    const describe = () => {
+      const fit = stage.classList.contains("fit");
+      // 収めて表示するときの上限は、表示枠の大きさ（余白 24px ずつを除く）から決める
+      image.style.maxWidth = fit ? `${Math.max(16, stage.clientWidth - 48)}px` : "none";
+      image.style.maxHeight = fit ? `${Math.max(16, stage.clientHeight - 48)}px` : "none";
+      const shrunk = fit && (image.naturalWidth > image.clientWidth + 1 || image.naturalHeight > image.clientHeight + 1);
+      const zoom = shrunk ? `${Math.round((image.clientWidth / image.naturalWidth) * 100)}%` : "100%";
+      caption.textContent = `${image.naturalWidth} × ${image.naturalHeight} · ${size} · ${zoom}`;
+      stage.dataset.tip = crop ? "" : fit ? (shrunk ? "クリックで実際の大きさ" : "") : "クリックで画面に合わせる";
+      stage.classList.toggle("zoomable", !crop && (shrunk || !fit));
+      if (crop) placeCrop();
+    };
+    image.addEventListener("load", () => {
+      setViewerStatus(`${image.naturalWidth} × ${image.naturalHeight}`, size);
+      describe();
+    }, { once: true });
+    image.addEventListener("error", () => renderMedia(path, "broken"), { once: true });
+    stage.addEventListener("click", () => {
+      if (crop || !stage.classList.contains("zoomable")) return;
+      stage.classList.toggle("fit");
+      describe();
+    });
+    mediaObserver = new ResizeObserver(() => { if (image.naturalWidth) describe(); });
+    mediaObserver.observe(stage);
+    image.src = imageSource(content);
+    setViewerStatus("画像", size);
+
+    const closePanel = () => {
+      panel.hidden = true;
+      panel.replaceChildren();
+      panel.onsubmit = null;
+      if (crop) { crop = null; cropBox.hidden = true; stage.classList.remove("cropping"); describe(); }
+      view.querySelectorAll("[data-image-action][aria-pressed]").forEach((el) => el.removeAttribute("aria-pressed"));
+    };
+    const openPanel = (action, html, submit, submitLabel = "") => {
+      const pressed = view.querySelector(`[data-image-action="${action}"]`);
+      const wasOpen = pressed.getAttribute("aria-pressed") === "true";
+      closePanel();
+      if (wasOpen) return false;
+      pressed.setAttribute("aria-pressed", "true");
+      const ok = submitLabel ? `<button type="submit" class="dialog-btn primary">${submitLabel}</button>` : "";
+      panel.innerHTML = `${html}<span class="media-panel-actions">${ok}<button type="button" class="dialog-btn" data-panel-cancel>やめる</button></span>`;
+      panel.hidden = false;
+      panel.querySelector("[data-panel-cancel]").addEventListener("click", closePanel);
+      panel.onsubmit = (event) => { event.preventDefault(); submit(); };
+      panel.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.stopPropagation(); closePanel(); } });
+      return true;
+    };
+
+    // 切り抜き：画像の上をドラッグして範囲を選ぶ。座標は元の画像のピクセルで持つ。
+    function placeCrop() {
+      const scale = image.clientWidth / image.naturalWidth;
+      cropBox.style.left = `${image.offsetLeft + crop.x * scale}px`;
+      cropBox.style.top = `${image.offsetTop + crop.y * scale}px`;
+      cropBox.style.width = `${crop.width * scale}px`;
+      cropBox.style.height = `${crop.height * scale}px`;
+      const label = panel.querySelector(".media-crop-size");
+      if (label) label.textContent = `${crop.width} × ${crop.height}`;
+    }
+    const toImagePoint = (event) => {
+      const rect = image.getBoundingClientRect();
+      const scale = image.naturalWidth / rect.width;
+      return {
+        x: Math.round(Math.min(Math.max(event.clientX - rect.left, 0), rect.width) * scale),
+        y: Math.round(Math.min(Math.max(event.clientY - rect.top, 0), rect.height) * scale),
+      };
+    };
+    stage.addEventListener("pointerdown", (event) => {
+      if (!crop) return;
+      event.preventDefault();
+      const start = toImagePoint(event);
+      stage.setPointerCapture(event.pointerId);
+      const move = (next) => {
+        const point = toImagePoint(next);
+        crop.x = Math.min(start.x, point.x);
+        crop.y = Math.min(start.y, point.y);
+        crop.width = Math.max(1, Math.abs(point.x - start.x));
+        crop.height = Math.max(1, Math.abs(point.y - start.y));
+        placeCrop();
+      };
+      const up = () => { stage.removeEventListener("pointermove", move); stage.removeEventListener("pointerup", up); };
+      stage.addEventListener("pointermove", move);
+      stage.addEventListener("pointerup", up);
+    });
+
+    view.querySelector(".media-toolbar").addEventListener("click", (event) => {
+      const action = event.target.closest("[data-image-action]")?.dataset.imageAction;
+      if (!action) return;
+      if (action === "rotate-left") rotateImage(path, -1);
+      else if (action === "rotate-right") rotateImage(path, 1);
+      else if (action === "flip-h") flipImage(path, true);
+      else if (action === "flip-v") flipImage(path, false);
+      else if (action === "undo") stepImageHistory(path, true);
+      else if (action === "redo") stepImageHistory(path, false);
+      else if (action === "crop") {
+        if (!image.naturalWidth) return;
+        const opened = openPanel("crop", `<span class="media-panel-label">画像の上をドラッグして、残す範囲を選んでください</span><output class="media-crop-size"></output>`, () => {
+          const box = { ...crop };
+          if (box.width === image.naturalWidth && box.height === image.naturalHeight) { closePanel(); return; }
+          closePanel();
+          cropImage(path, box);
+        }, "切り抜く");
+        if (!opened) return;
+        const insetX = Math.round(image.naturalWidth * 0.1);
+        const insetY = Math.round(image.naturalHeight * 0.1);
+        crop = { x: insetX, y: insetY, width: image.naturalWidth - insetX * 2, height: image.naturalHeight - insetY * 2 };
+        stage.classList.add("fit", "cropping");
+        cropBox.hidden = false;
+        describe();
+        panel.querySelector("[type=\"submit\"]").focus();
+      } else if (action === "resize") {
+        if (!image.naturalWidth) return;
+        const w = image.naturalWidth;
+        const h = image.naturalHeight;
+        const opened = openPanel("resize", `<label class="media-field"><span>幅</span><input type="number" name="width" min="1" max="8000" value="${w}" required></label><span aria-hidden="true">×</span><label class="media-field"><span>高さ</span><input type="number" name="height" min="1" max="8000" value="${h}" required></label><label class="media-check"><input type="checkbox" name="keep" checked><span>縦横の比率を保つ</span></label><label class="media-check"><input type="checkbox" name="crisp"><span>ドットをくっきり</span></label>`, () => {
+          const width = Number(panel.elements.width.value);
+          const height = Number(panel.elements.height.value);
+          if (!(width >= 1 && height >= 1 && width <= 8000 && height <= 8000)) { showToast("幅と高さは 1〜8000 で入れてください"); return; }
+          const crisp = panel.elements.crisp.checked;
+          closePanel();
+          if (width === w && height === h) return;
+          resizeImage(path, Math.round(width), Math.round(height), crisp);
+        }, "変える");
+        if (!opened) return;
+        const { width, height, keep } = panel.elements;
+        width.addEventListener("input", () => { if (keep.checked && width.value) height.value = Math.max(1, Math.round((width.value * h) / w)); });
+        height.addEventListener("input", () => { if (keep.checked && height.value) width.value = Math.max(1, Math.round((height.value * w) / h)); });
+        width.select();
+      } else if (action === "convert") {
+        const opened = openPanel("convert", `<span class="media-panel-label">別のファイルとして保存する形式</span>${FORMATS.map((format, index) => `<button type="button" class="dialog-btn" data-format="${index}">${format.label}</button>`).join("")}`, () => {});
+        if (!opened) return;
+        panel.querySelectorAll("[data-format]").forEach((el) => el.addEventListener("click", () => {
+          closePanel();
+          convertImage(path, FORMATS[Number(el.dataset.format)]);
+        }));
+        panel.querySelector("[data-format]").focus();
+      }
+    });
+  }
+
+  // 画像を開いている間の Ctrl+Z / Ctrl+Shift+Z（ボタンを押したあとフォーカスが外れても効くよう、document で受ける）
+  document.addEventListener("keydown", (event) => {
+    if (!viewerActive || elements.mediaView.hidden || !elements.mediaView.querySelector(".media-toolbar")) return;
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== "z") return;
+    if (event.target.closest?.("input, textarea, [contenteditable]")) return;
+    event.preventDefault();
+    stepImageHistory(activeFile, !event.shiftKey);
+  });
+
   let mediaObserver = null;
 
   function renderMedia(path, mode) {
@@ -2808,34 +3157,7 @@ doubled >> Display.`;
     const size = formatBytes(fileByteSize(content));
     view.dataset.mode = mode;
     if (mode === "image") {
-      const src = DATA_URL.test(content) ? content : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(content)}`;
-      view.innerHTML = `<div class="media-stage fit"><img class="media-image" alt="${escapeHtml(name)}" draggable="false"></div><p class="media-caption" aria-live="polite"></p>`;
-      const stage = view.querySelector(".media-stage");
-      const image = view.querySelector(".media-image");
-      const caption = view.querySelector(".media-caption");
-      const describe = () => {
-        const fit = stage.classList.contains("fit");
-        const shrunk = fit && (image.naturalWidth > image.clientWidth + 1 || image.naturalHeight > image.clientHeight + 1);
-        const zoom = shrunk ? `${Math.round((image.clientWidth / image.naturalWidth) * 100)}%` : "100%";
-        caption.textContent = `${image.naturalWidth} × ${image.naturalHeight} · ${size} · ${zoom}`;
-        stage.dataset.tip = fit ? (shrunk ? "クリックで実際の大きさ" : "") : "クリックで画面に合わせる";
-        stage.classList.toggle("zoomable", shrunk || !fit);
-      };
-      image.addEventListener("load", () => {
-        setViewerStatus(`${image.naturalWidth} × ${image.naturalHeight}`, size);
-        describe();
-      }, { once: true });
-      image.addEventListener("error", () => renderMedia(path, "broken"), { once: true });
-      stage.addEventListener("click", () => {
-        if (!stage.classList.contains("zoomable")) return;
-        stage.classList.toggle("fit");
-        describe();
-      });
-      mediaObserver?.disconnect();
-      mediaObserver = new ResizeObserver(() => { if (image.naturalWidth) describe(); });
-      mediaObserver.observe(stage);
-      image.src = src;
-      setViewerStatus("画像", size);
+      renderImage(path, content, name, size);
       return;
     }
     const broken = mode === "broken";
@@ -3847,7 +4169,16 @@ doubled >> Display.`;
     layout: applyLayoutPreset,
     editor: () => editor,
     focusEditor: () => (editor ? editor.focus() : elements.editorFallback.focus()),
-    editorCommand: (name) => { if (!editor) return; editor.focus(); editor.execCommand(name); },
+    editorCommand: (name) => {
+      if (viewerActive) {
+        // 画像を開いているときは、元に戻す・やり直すを画像の編集に使う。ほかのエディター操作はしない
+        if ((name === "undo" || name === "redo") && elements.mediaView.querySelector(".media-toolbar")) stepImageHistory(activeFile, name === "undo");
+        return;
+      }
+      if (!editor) return;
+      editor.focus();
+      editor.execCommand(name);
+    },
     goToLine: goToSourceLine,
     examples: () => examples,
     openSample,

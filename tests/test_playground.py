@@ -71,3 +71,15 @@ def test_playground_shows_images_instead_of_editing_their_bytes():
     assert 'id="mediaView"' in page
     assert "image/*" in page
     assert '"file-media"' in icons and '"file-binary"' in icons
+
+
+def test_playground_can_edit_images_with_undo():
+    application = (ROOT / "playground.js").read_text(encoding="utf-8")
+    icons = (ROOT / "popcorn-icons.js").read_text(encoding="utf-8")
+    for action in ("rotate-left", "rotate-right", "flip-h", "flip-v", "crop", "resize", "convert", "undo", "redo"):
+        assert f'button("{action}"' in application, action
+    for name in ("crop", "resize", "mirror", "refresh", "discard", "redo", "export"):
+        assert f'"{name}": [' in icons, name
+    # 編集した画像も、取り込みと同じ大きさの上限で保存する
+    assert "function storeImage" in application
+    assert "MAX_BINARY_BYTES" in application.split("function storeImage", 1)[1].split("\n  }\n", 1)[0]
