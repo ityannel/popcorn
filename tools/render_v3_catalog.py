@@ -438,6 +438,115 @@ def marker_options(font, font_jp, path):
     cv.im.save(path)
 
 
+# ---------- セットごとの中身 ----------
+
+SETS = {
+    "set-8": dict(
+        title="スターターセット（厳選 8 種）", price="1,000 円（仮）",
+        groups=[("値（緑）", ["S2"]), ("道具（青）", ["S3", "S5", "S4", "KT11", "KT7", "KT8"]), ("おわり（ピンク）", ["D"])],
+        chips={**{str(i): 2 for i in range(10)}, ">": 1, "<": 1, "=": 1, "×": 1},
+        papers=10, note="リストを加工して数を出す話だけで遊べる最小セット。型は数とリストだけ",
+    ),
+    "set-16": dict(
+        title="ベーシックセット（16 種）", price="1,500 円（仮）",
+        groups=[("値（緑）", ["S1", "S2", "KV2", "N10"]),
+                ("道具（青）", ["S3", "S5", "S4", "S6", "N7", "KT11", "KT12", "KT7", "KT8", "KT3", "KT5"]),
+                ("おわり（ピンク）", ["D"])],
+        chips={**{str(i): 3 for i in range(10)}, ">": 1, "<": 1, "=": 1, "%": 1, "×": 1, "+": 1},
+        papers=20, note="8 種セットを含む。数・リスト・文字の 3 つの型をひととおり触れる",
+    ),
+    "set-complete": dict(
+        title="マスターセット（コンプリート 54 種）", price="2,500 円（仮）",
+        groups=[("値（緑）", ["S1", "S2", "KV2", "KV4", "N10", "B13", "B14"]),
+                ("設定ピース（青）", ["S3", "S4", "S5", "S6", "N7", "L3", "T7", "T8", "B1", "B4", "B6", "B7", "B8", "B9", "B12"]),
+                ("道具（青）算数・リスト・もじ・真偽", ["KT1", "KT2", "KT3", "KT4", "KT5", "KT6", "KT7", "KT8", "KT9", "KT11", "KT12", "KT14",
+                                           "N1", "N2", "N3", "N4", "N8", "N9", "L1", "L4", "L5", "L6", "L7", "L9",
+                                           "T1", "T2", "T4", "T5", "B2", "B5", "B11"]),
+                ("おわり（ピンク）", ["D"])],
+        chips={**{str(i): 4 for i in range(10)}, **{c: 3 for c in ">< =%×+".replace(" ", "")},
+               **{c: 1 for c in "abcdefghijklmnopqrstuvwxyz"}, ",": 1, "_": 1, "-": 1, ".": 1},
+        papers=40, note="ここまでの全ブロック。Bool 12 種を含む（切った 10 種は入れない）",
+    ),
+}
+PAPER_COLORS = [(255, 224, 120), (110, 150, 235), (240, 110, 160)]
+
+
+def set_card(key, font, font_jp, path, marker=None, max_w=440.0):
+    spec = SETS[key]
+    by_id, number = pieces()
+    groups = spec["groups"]
+    n_pieces = sum(len(ids) for _, ids in groups)
+    n_chips = sum(spec["chips"].values())
+    chip_rows = (len(spec["chips"]) + 14) // 15
+    extra = 20 + chip_rows * 26 + 40
+    cv = catalog_canvas(by_id, groups, font, font_jp, max_w, extra=extra)
+    cv.text(5, 3, f"{spec['title']}  {spec['price']}", 22, (19, 32, 74))
+    cv.text(5, 10, f"ピース {n_pieces} 個 ・ チップ {n_chips} 個 ・ 紙（お題カード）{spec['papers']} 枚 ・ 説明 1 枚。{spec['note']}", 15)
+    # ピース
+    y = 20.0
+    for head, ids in groups:
+        cv.text(5, y, f"{head}  {len(ids)} 個", 18, (19, 32, 74))
+        y += 10
+        x = 5.0
+        for cid in ids:
+            card = by_id[cid]
+            w = width_of(card, font)
+            if x + w + TAB > max_w and x > 5.0:
+                x, y = 5.0, y + 66
+            draw_piece(cv, card, number[cid], font, x, cv.h_mm - (y + 44), marker)
+            cv.text(x, y + 46, f"{cid}  {card.get('label', '')}", 15)
+            x += w + TAB + 6
+        y += 56
+    # チップ（種類ごとに「×個数」）
+    cv.text(5, y, f"チップ 合計 {n_chips} 個（種類ごとの個数）", 18, (19, 32, 74))
+    y += 10
+    for i, (ch, n) in enumerate(spec["chips"].items()):
+        r, c = divmod(i, 15)
+        cx = 5 + c * 29.0
+        oy = cv.h_mm - (y + r * 26.0 + v3.CHIP)
+        cv.geom(v3.chip_shape(), cx, oy, CHIP_COLOR)
+        cv.geom(v3.glyph(ch, font, v3.CHIP / 2, v3.CHIP / 2), cx, oy, (255, 255, 255))
+        cv.text(cx + 1, y + r * 26.0 + 15, f"x{n}", 14)
+    y += chip_rows * 26.0 + 8
+    # 紙
+    cv.text(5, y, f"紙  お題カード {spec['papers']} 枚（黄・青・ピンクの 3 色の紙）と、説明 1 枚", 18, (19, 32, 74))
+    y += 10
+    for i, col in enumerate(PAPER_COLORS):
+        x0 = 5 + i * 34.0
+        oy = cv.h_mm - (y + 24)
+        cv.geom(box(0, 0, 30, 24), x0, oy, col)
+    cv.im.save(path)
+
+
+PKG = {
+    "starter": dict(name="スターターセット", en="STARTER", sub="はじめの 8 ピース", col=(255, 214, 90), chain=["KT11", "KT7", "D"], pieces=8, chips=24, cards=10, price="1,000 円（仮）"),
+    "basic": dict(name="ベーシックセット", en="BASIC", sub="数・リスト・文字をひととおり", col=(110, 160, 245), chain=["KT3", "KT5", "D"], pieces=16, chips=36, cards=20, price="1,500 円（仮）"),
+    "master": dict(name="マスターセット", en="MASTER", sub="ぜんぶ入り 54 ピース", col=(240, 110, 160), chain=["KT12", "KT8", "D"], pieces=54, chips=88, cards=40, price="2,500 円（仮）"),
+}
+
+
+def package(key, font, font_jp, path, marker=None):
+    """箱の表面のイメージ（200 x 130 mm）。実物の寸法の本物のピースを並べる"""
+    spec = PKG[key]
+    by_id, number = pieces()
+    navy = (19, 32, 74)
+    cv = Canvas(270, 140, font_jp)
+    cv.geom(box(0, 0, 270, 140), 0, 0, (255, 246, 226))
+    cv.geom(box(5, 5, 265, 135), 0, 0, navy)
+    cv.geom(box(5, 105, 265, 135), 0, 0, spec["col"])  # 上の帯（色でセットを見分ける）
+    cv.text(12, 12, "PopCorn", 20, navy)
+    cv.text(12, 22, spec["name"], 28, navy)
+    cv.text(210, 13, spec["en"], 18, navy)
+    cv.text(12, 62 - 22, spec["sub"], 17, (255, 246, 226))
+    x = 14.0
+    for cid in spec["chain"]:
+        draw_piece(cv, by_id[cid], number[cid], font, x, 140 - (60 + 44), marker)
+        x += width_of(by_id[cid], font)
+    cv.text(12, 114, f"ピース {spec['pieces']} 個 ・ チップ {spec['chips']} 個 ・ お題カード {spec['cards']} 枚", 16, (255, 246, 226))
+    cv.text(12, 124, f"{spec['price']}   popcorn.itya.site", 16, spec["col"])
+    cv.im.save(path)
+
+
 def main():
     global MARKER
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -456,6 +565,10 @@ def main():
         expansion(font, font_jp, args.out / "expansion-blocks-top-view.png")
         bool_pack(font, font_jp, args.out / "bool-pack-top-view.png")
         marker_options(font, font_jp, args.out / "marker-options.png")
+        for k in SETS:
+            set_card(k, font, font_jp, args.out / f"{k}-contents.png")
+        for k in PKG:
+            package(k, font, font_jp, args.out / f"package-{k}.png")
 
 
 if __name__ == "__main__":
