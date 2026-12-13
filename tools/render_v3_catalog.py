@@ -39,7 +39,7 @@ CHIP_W = v3.CHIP + 2 * SLOT_CL  # スロットの一辺
 TOKEN_PX = 0.62  # コードの文字（チップ以外）の 1 ドットの大きさ(mm)
 GAP = 1.6  # 並びの要素のあいだ
 ROW_Y = 25.0  # 設定ピースの 1 行の中心（下から）
-MARKER = "badge"
+MARKER = "beads"
 NBITS = 7  # ID は 7 ビット（128 種類。ブロックは Bool まで入れて 68 種）
 TAB = 26.0  # 出っぱりの長さ（絵の余白に入れる）
 
@@ -192,10 +192,10 @@ def marker_geom(style: str, number: int, left: float, right: float):
         band, _ = v3.id_band(number, left, right, NBITS, 3.0, 0.9)
         return band
     if style == "beads":
-        n, d, pitch = NBITS + 1, 3.8, 4.4
+        n, d, pitch = NBITS + 1, 3.4, 3.9
         total = (n - 1) * pitch + d
-        x0 = (left + right) / 2 - total / 2 + d / 2
-        y = b.D - 5.0
+        x0 = left + d / 2  # 関数名の文字列の左端にそろえる
+        y = 13.0  # 文字の列（中心 25）のすぐ下
         gs = []
         for i, v in enumerate(bits + [par]):
             c = Point(x0 + i * pitch, y).buffer(d / 2, 32)
