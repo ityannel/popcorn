@@ -270,8 +270,11 @@ def draw_piece(cv: Canvas, card, number, font: Path, ox, oy, marker=None):
                 else:
                     white.append(affinity.translate(payload, x, ROW_Y - cap / 2))
         else:
-            label, _ = b.code_label(card, font, b.CLEARANCE, sd)
-            white.append(label)
+            # 設定ピースと同じ 1 ドットの大きさ・同じ高さで書く（Sort だけ大きく見えないように）
+            txt = card["code"].replace(">> ", "").replace(" ", "")
+            shape, w = run_text(txt, font)
+            cap = cap_height(font)
+            white.append(affinity.translate(shape, (sd + 3.0 + b.W - 3.0) / 2 - w / 2, ROW_Y - cap / 2))
         if number is not None:
             m = marker_geom(marker, number, sd + 3.0, b.W - 3.0)
             if m is not None:
