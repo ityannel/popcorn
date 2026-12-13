@@ -5,8 +5,8 @@
 path/to/fonts に DotGothic16-Regular.ttf（ピースの文字）と DotGothic16-JP.ttf（絵の見出し）を置く。
 つなぎ目は build_puzzle_3d_v3.py の候補 C。設定ピース（スロット + 数字チップ）の形は提案で、まだ試し刷りしていない。
 
-設定ピースは、コードに書くときの並びのまま 1 行に置く。たとえば Filter (@ > 4) は
-「Filter (@」「チップ >」「チップ 4」「)」の順に左から並び、ピースの横幅は中身に合わせて変える。
+設定ピースは、コードに書くときの並びのまま 1 行に置く。たとえば Filter(@ > 4) は
+「Filter(@」「チップ >」「チップ 4」「)」の順に左から並び、ピースの横幅は中身に合わせて変える。
 
 出すもの: all-pieces-top-view.png / example-line-top-view.png / expansion-blocks-top-view.png / marker-options.png
 """
@@ -63,10 +63,10 @@ def F(i, kind, code, label, ins, out):
 SETTING = [
     T("S1", "value", "数の入れ物", None, "num", ["$", "$", "$"], ["1", "2", "0"]),
     T("S2", "value", "リストの入れ物", None, "list", ["[", "$", ",", "$", ",", "$", ",", "$", ",", "$", "]"], ["5", "3", "8", "1", "6"]),
-    T("S3", "tool", "条件でしぼる", ["list"], "list", ["Filter (@", "$", "$", ")"], [">", "4"]),
-    T("S4", "tool", "前から N 個", ["list"], "list", ["Take (", "$", ")"], ["2"]),
-    T("S5", "tool", "ぜんぶ N 倍など", ["list"], "list", ["Map (@", "$", "$", ")"], ["×", "2"]),
-    T("S6", "tool", "条件に合う数", ["list"], "num", ["Count (@", "$", "$", ")"], [">", "3"]),
+    T("S3", "tool", "条件でしぼる", ["list"], "list", ["Filter(@", "$", "$", ")"], [">", "4"]),
+    T("S4", "tool", "前から N 個", ["list"], "list", ["Take(", "$", ")"], ["2"]),
+    T("S5", "tool", "ぜんぶ N 倍など", ["list"], "list", ["Map(@", "$", "$", ")"], ["×", "2"]),
+    T("S6", "tool", "条件に合う数", ["list"], "num", ["Count(@", "$", "$", ")"], [">", "3"]),
 ]
 EXPANSION = [
     # 算数パック
@@ -76,14 +76,14 @@ EXPANSION = [
     F("N4", "tool", ">> Floor", "切り捨て", ["num"], "num"),
     F("N5", "tool", ">> Ceil", "切り上げ", ["num"], "num"),
     F("N6", "tool", ">> Sign", "正か負か", ["num"], "num"),
-    T("N7", "tool", "たす・ひく・かける・わる", ["num"], "num", ["Calc (@", "$", "$", ")"], ["+", "5"]),
-    T("N8", "tool", "N 乗", ["num"], "num", ["Pow (", "$", ")"], ["3"]),
-    T("N9", "tool", "N で割った余り", ["num"], "num", ["Mod (", "$", ")"], ["7"]),
-    T("N10", "value", "N から M までの数のリスト", None, "list", ["Range (", "$", ",", "$", ")"], ["1", "9"]),
+    T("N7", "tool", "たす・ひく・かける・わる", ["num"], "num", ["Calc(@", "$", "$", ")"], ["+", "5"]),
+    T("N8", "tool", "N 乗", ["num"], "num", ["Pow(", "$", ")"], ["3"]),
+    T("N9", "tool", "N で割った余り", ["num"], "num", ["Mod(", "$", ")"], ["7"]),
+    T("N10", "value", "N から M までの数のリスト", None, "list", ["Range(", "$", ",", "$", ")"], ["1", "9"]),
     # リストパック
     F("L1", "tool", ">> SortDesc", "大きい順", ["list"], "list"),
     F("L2", "tool", ">> Cumulative", "ここまでの合計", ["list"], "list"),
-    T("L3", "tool", "前から N 個すてる", ["list"], "list", ["Drop (", "$", ")"], ["2"]),
+    T("L3", "tool", "前から N 個すてる", ["list"], "list", ["Drop(", "$", ")"], ["2"]),
     F("L4", "tool", ">> Last", "さいごの 1 つ", ["list"], "num"),
     F("L5", "tool", ">> Average", "平均", ["list"], "num"),
     F("L6", "tool", ">> Max", "最大", ["list"], "num"),
@@ -98,25 +98,25 @@ EXPANSION = [
     F("T4", "tool", ">> Trim", "前後の空白を消す", ["text"], "text"),
     F("T5", "tool", ">> Words", "単語に分ける", ["text"], "tlist"),
     F("T6", "tool", ">> Lines", "行に分ける", ["text"], "tlist"),
-    T("T7", "tool", "区切りで分ける", ["text"], "tlist", ['Split ("', "$", '")'], ["a"]),
-    T("T8", "tool", "文字を入れかえる", ["text"], "text", ['Replace ("', "$", '", "', "$", '")'], ["a", "b"]),
-    T("T9", "tool", "何回出るか", ["text"], "num", ['Occurrences ("', "$", '")'], ["a"]),
+    T("T7", "tool", "区切りで分ける", ["text"], "tlist", ['Split("', "$", '")'], ["a"]),
+    T("T8", "tool", "文字を入れかえる", ["text"], "text", ['Replace("', "$", '", "', "$", '")'], ["a", "b"]),
+    T("T9", "tool", "何回出るか", ["text"], "num", ['Occurrences("', "$", '")'], ["a"]),
 ]
 BOOLPACK = [
     F("B13", "value", "true", "真（true）", None, "bool"),
     F("B14", "value", "false", "偽（false）", None, "bool"),
-    T("B1", "tool", "条件に合うか", ["num"], "bool", ["Test (@", "$", "$", ")"], [">", "5"]),
+    T("B1", "tool", "条件に合うか", ["num"], "bool", ["Test(@", "$", "$", ")"], [">", "5"]),
     F("B2", "tool", ">> IsPrime", "素数か", ["num"], "bool"),
     F("B3", "tool", ">> IsLeapYear", "うるう年か", ["num"], "bool"),
-    T("B4", "tool", "N から M の間か", ["num"], "bool", ["Between (", "$", ",", "$", ")"], ["1", "9"]),
+    T("B4", "tool", "N から M の間か", ["num"], "bool", ["Between(", "$", ",", "$", ")"], ["1", "9"]),
     F("B5", "tool", ">> IsEmpty", "空か", ["list"], "bool"),
-    T("B6", "tool", "N をふくむか", ["list"], "bool", ["Contains (", "$", ")"], ["5"]),
-    T("B7", "tool", "1 つでも当てはまるか", ["list"], "bool", ["Any (@", "$", "$", ")"], [">", "7"]),
-    T("B8", "tool", "ぜんぶ当てはまるか", ["list"], "bool", ["All (@", "$", "$", ")"], ["<", "9"]),
-    T("B9", "tool", "この文字で始まるか", ["text"], "bool", ['StartsWith ("', "$", '")'], ["p"]),
+    T("B6", "tool", "N をふくむか", ["list"], "bool", ["Contains(", "$", ")"], ["5"]),
+    T("B7", "tool", "1 つでも当てはまるか", ["list"], "bool", ["Any(@", "$", "$", ")"], [">", "7"]),
+    T("B8", "tool", "ぜんぶ当てはまるか", ["list"], "bool", ["All(@", "$", "$", ")"], ["<", "9"]),
+    T("B9", "tool", "この文字で始まるか", ["text"], "bool", ['StartsWith("', "$", '")'], ["p"]),
     F("B10", "tool", ">> IsBlank", "空白だけか", ["text"], "bool"),
     F("B11", "tool", ">> Not", "はんたい", ["bool"], "bool"),
-    T("B12", "tool", "true なら A、false なら B", ["bool"], "num", ["Check (T:", "$", "F:", "$", ")"], ["1", "0"]),
+    T("B12", "tool", "true なら A、false なら B", ["bool"], "num", ["Check(T:", "$", "F:", "$", ")"], ["1", "0"]),
 ]
 CHIPS = list("0123456789") + [">", "<", "=", "%", "×", "+"]
 LETTERS = list("abcdefghijklmnopqrstuvwxyz") + [",", "_", "-", "."]
@@ -381,7 +381,7 @@ def bool_pack(font, font_jp, path, marker=None, max_w=440.0):
     cv = catalog_canvas(by_id, groups, font, font_jp, max_w, extra=100)
     cv.text(5, 3, "Bool 型（ひし形 ◇ のつなぎ目）。Display. だけは今の 4 つの型に加えて Bool も受けとる", 17)
     y = draw_groups(cv, by_id, number, groups, font, max_w, marker)
-    cv.text(5, y, "つなげた例: [5, 3, 8, 1, 6] >> Any (@ > 7) >> Check (T:1 F:0) >> Display.   8 が 7 より大きいので true → 1", 17, (19, 32, 74))
+    cv.text(5, y, "つなげた例: [5, 3, 8, 1, 6] >> Any(@ > 7) >> Check(T:1 F:0) >> Display.   8 が 7 より大きいので true → 1", 17, (19, 32, 74))
     chain = ["S2", "B7", "B12", "D"]
     x = 5.0
     for cid in chain:
@@ -391,14 +391,14 @@ def bool_pack(font, font_jp, path, marker=None, max_w=440.0):
 
 
 def example_line(font, font_jp, path, marker=None):
-    """[5, 3, 8, 1, 6] >> Filter (@ > 2) >> Sort >> Take (2) >> Sum >> Display.（こたえ 8）"""
+    """[5, 3, 8, 1, 6] >> Filter(@ > 2) >> Sort >> Take(2) >> Sum >> Display.（こたえ 8）"""
     by_id, number = pieces()
     by_id = dict(by_id)
     by_id["S3"] = dict(by_id["S3"], example=[">", "2"])
     chain = ["S2", "S3", "KT11", "S4", "KT7", "D"]
     total = sum(width_of(by_id[c], font) for c in chain) + 30
     cv = Canvas(total + 10, 78, font_jp)
-    cv.text(5, 3, "つなげた例: [5, 3, 8, 1, 6] >> Filter (@ > 2) >> Sort >> Take (2) >> Sum >> Display.  こたえ 8", 17)
+    cv.text(5, 3, "つなげた例: [5, 3, 8, 1, 6] >> Filter(@ > 2) >> Sort >> Take(2) >> Sum >> Display.  こたえ 8", 17)
     cv.text(5, 11, "1 が消える → 小さい順 3 5 6 8 → 前から 2 つ 3 5 → 足して 8。出っぱりが次のくぼみに入る", 15)
     x = 5.0
     for cid in chain:
