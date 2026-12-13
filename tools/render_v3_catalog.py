@@ -272,9 +272,6 @@ def draw_piece(cv: Canvas, card, number, font: Path, ox, oy, marker=None):
         else:
             label, _ = b.code_label(card, font, b.CLEARANCE, sd)
             white.append(label)
-            arrow = b.arrow_mark(card)
-            if arrow is not None:
-                white.append(arrow)
         if number is not None:
             m = marker_geom(marker, number, sd + 3.0, b.W - 3.0)
             if m is not None:

@@ -230,7 +230,7 @@ def piece_items(card, number: int, font: Path):
     arrow = b.arrow_mark(card)
     band, width = id_band(number, sd + 3.0, b.W - 3.0)
     assert (b.W - 3.0) - (sd + 3.0) >= width, (card["id"], sd, width)
-    text = unary_union([g for g in (label, arrow, band) if g is not None])
+    text = unary_union([g for g in (label, band) if g is not None])
     return layers_flat(shape, text), shape
 
 
