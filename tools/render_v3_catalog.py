@@ -240,7 +240,17 @@ def piece_layout(card, font: Path):
 
 
 def width_of(card, font):
-    return piece_layout(card, font)[0] if card.get("tokens") else card.get("W", 64.0)
+    if card.get("tokens"):
+        return piece_layout(card, font)[0]
+    return plain_width(card, font)
+
+
+def plain_width(card, font):
+    """設定でないピースも、文字がはみ出さないよう中身に合わせて広げる"""
+    txt = card["code"].replace(">> ", "").replace(" ", "")
+    _, w = run_text(txt, font)
+    sd = b.socket_depth(card)
+    return max(card.get("W", 64.0), float(int(sd + 4.0 + w + 4.0 + 0.99)))
 
 
 def draw_piece(cv: Canvas, card, number, font: Path, ox, oy, marker=None):
@@ -252,7 +262,7 @@ def draw_piece(cv: Canvas, card, number, font: Path, ox, oy, marker=None):
         if card.get("tokens"):
             b.W, items = piece_layout(card, font)
         else:
-            b.W = card.get("W", 64.0)
+            b.W = plain_width(card, font)
         shape = b.outline(card)
         sd = b.socket_depth(card)
         cv.geom(shape, ox, oy, COLORS[card["kind"]])
