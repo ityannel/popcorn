@@ -301,6 +301,10 @@ def pieces():
     number = {c["id"]: i + 1 for i, c in enumerate(cards)}
     # Display. は Bool も受けとる。くぼみが深くなる（26 mm）ので、本体を 72 mm にする
     by_id["D"] = dict(by_id["D"], **{"in": [*by_id["D"]["in"], "bool"]}, W=72.0)
+    # 型ごとにぴったりはまる Display.（くぼみがその型 1 つぶんだけ）
+    for t, jp in (("num", "数"), ("text", "文字"), ("list", "数のリスト"), ("tlist", "文字のリスト"), ("bool", "Bool")):
+        by_id[f"D_{t}"] = dict(by_id["D"], id=f"D_{t}", label=f"画面に出す（{jp}用）", W=64.0, **{"in": [t]})
+        number[f"D_{t}"] = number["D"]
     for extra in (SETTING, EXPANSION, BOOLPACK):
         for s in extra:
             by_id[s["id"]] = s
@@ -408,7 +412,7 @@ def example_line(font, font_jp, path, marker=None):
     by_id, number = pieces()
     by_id = dict(by_id)
     by_id["S3"] = dict(by_id["S3"], example=[">", "2"])
-    chain = ["S2", "S3", "KT11", "S4", "KT7", "D"]
+    chain = ["S2", "S3", "KT11", "S4", "KT7", "D_num"]
     total = sum(width_of(by_id[c], font) for c in chain) + 30
     cv = Canvas(total + 10, 78, font_jp)
     cv.text(5, 3, "つなげた例: [5, 3, 8, 1, 6] >> Filter(@ > 2) >> Sort >> Take(2) >> Sum >> Display.  こたえ 8", 17)
@@ -519,31 +523,94 @@ def set_card(key, font, font_jp, path, marker=None, max_w=440.0):
 
 
 PKG = {
-    "starter": dict(name="スターターセット", en="STARTER", sub="はじめの 8 ピース", col=(255, 214, 90), chain=["KT11", "KT7", "D"], pieces=8, chips=24, cards=10, price="1,000 円（仮）"),
-    "basic": dict(name="ベーシックセット", en="BASIC", sub="数・リスト・文字をひととおり", col=(110, 160, 245), chain=["KT3", "KT5", "D"], pieces=16, chips=36, cards=20, price="1,500 円（仮）"),
-    "master": dict(name="マスターセット", en="MASTER", sub="ぜんぶ入り 54 ピース", col=(240, 110, 160), chain=["KT12", "KT8", "D"], pieces=54, chips=88, cards=40, price="2,500 円（仮）"),
+    "starter": dict(name="スターターセット", en="STARTER", sub="はじめの 8 ピース", col=(255, 214, 90), dark=(224, 170, 30), chain=["KT11", "KT7", "D_num"], pieces=8, chips=24, cards=10, price="1,000 円（仮）", chipset="0123456789"),
+    "basic": dict(name="ベーシックセット", en="BASIC", sub="数・リスト・文字をひととおり", col=(110, 160, 245), dark=(70, 115, 215), chain=["KT3", "KT5", "D_text"], pieces=16, chips=36, cards=20, price="1,500 円（仮）", chipset="0123456789"),
+    "master": dict(name="マスターセット", en="MASTER", sub="ぜんぶ入り 54 ピース", col=(240, 110, 160), dark=(205, 70, 125), chain=["KT12", "KT8", "D_num"], pieces=54, chips=88, cards=40, price="2,500 円（仮）", chipset="0123456789"),
 }
 
 
+def rrect(cv, x0, y0, x1, y1, r, fill, outline=None, width=1):
+    """mm 指定（上が 0）の角丸四角"""
+    cv.d.rounded_rectangle([x0 * SC, y0 * SC, x1 * SC, y1 * SC], radius=r * SC, fill=fill, outline=outline, width=width)
+
+
+def pixel_kernel(cv, cx, cy, u, col):
+    """ポップコーンの粒（ドット絵）"""
+    pat = ["..XX..", ".XXXX.", "XXXXXX", "XXXXXX", ".XXXX.", "..XX.."]
+    for r, row in enumerate(pat):
+        for c, ch in enumerate(row):
+            if ch == "X":
+                cv.d.rectangle([(cx + c * u) * SC, (cy + r * u) * SC, (cx + (c + 1) * u) * SC - 1, (cy + (r + 1) * u) * SC - 1], fill=col)
+
+
 def package(key, font, font_jp, path, marker=None):
-    """箱の表面のイメージ（200 x 130 mm）。実物の寸法の本物のピースを並べる"""
+    """箱の表面のイメージ（270 x 150 mm）。実物大の本物のピースと、チップ、ポップコーンの粒"""
+    import random
     spec = PKG[key]
     by_id, number = pieces()
-    navy = (19, 32, 74)
-    cv = Canvas(270, 140, font_jp)
-    cv.geom(box(0, 0, 270, 140), 0, 0, (255, 246, 226))
-    cv.geom(box(5, 5, 265, 135), 0, 0, navy)
-    cv.geom(box(5, 105, 265, 135), 0, 0, spec["col"])  # 上の帯（色でセットを見分ける）
-    cv.text(12, 12, "PopCorn", 20, navy)
-    cv.text(12, 22, spec["name"], 28, navy)
-    cv.text(210, 13, spec["en"], 18, navy)
-    cv.text(12, 62 - 22, spec["sub"], 17, (255, 246, 226))
-    x = 14.0
+    navy, cream, deep = (19, 32, 74), (255, 246, 226), (32, 52, 112)
+    cv = Canvas(270, 150, font_jp)
+    rrect(cv, 0, 0, 270, 150, 0, cream)
+    rrect(cv, 4, 4, 266, 146, 6, navy)
+    # 上の帯: 色 + 市松（ドット絵のはじっこ）
+    rrect(cv, 4, 4, 266, 44, 6, spec["col"])
+    cv.d.rectangle([4 * SC, 30 * SC, 266 * SC, 44 * SC], fill=spec["col"])
+    u = 4
+    for gx in range(0, 262 // u):
+        for gy in range(0, 3):
+            if (gx + gy) % 2 == 0:
+                cv.d.rectangle([(4 + gx * u) * SC, (36 + gy * u) * SC, (4 + (gx + 1) * u) * SC - 1, (36 + (gy + 1) * u) * SC - 1], fill=spec["dark"])
+    cv.text(12, 9, "PopCorn", 24, navy)
+    cv.text(12, 18, spec["name"], 44, navy)
+    # ポップコーンの粒（はじけている感じ）
+    rnd = random.Random(key)
+    for k in range(9):
+        pixel_kernel(cv, 190 + rnd.random() * 66, 6 + rnd.random() * 24, 1.6 + rnd.random() * 1.2, rnd.choice([cream, navy, (255, 255, 255)]))
+    # 窓: ピースの列
+    rrect(cv, 12, 56, 258, 110, 5, deep, outline=spec["col"], width=3)
+    cv.text(16, 49, spec["sub"], 17, cream)
+    x = 22.0
     for cid in spec["chain"]:
-        draw_piece(cv, by_id[cid], number[cid], font, x, 140 - (60 + 44), marker)
+        draw_piece(cv, by_id[cid], number[cid], font, x, 150 - (60 + 44), marker)
         x += width_of(by_id[cid], font)
-    cv.text(12, 114, f"ピース {spec['pieces']} 個 ・ チップ {spec['chips']} 個 ・ お題カード {spec['cards']} 枚", 16, (255, 246, 226))
-    cv.text(12, 124, f"{spec['price']}   popcorn.itya.site", 16, spec["col"])
+    # ビーズ列とチップの小さな見本
+    for i, ch in enumerate("5381"):
+        cx = 175 + i * 17.0
+        oy = 150 - (100 + v3.CHIP)
+        # 窓の右上に、チップを少し見せる
+    cx0 = 12
+    for i, ch in enumerate(spec["chipset"][:10]):
+        cx = cx0 + i * 15.5
+        oy = 150 - (114 + 14)
+        cv.geom(v3.chip_shape(), cx, oy, CHIP_COLOR)
+        cv.geom(v3.glyph(ch, font, v3.CHIP / 2, v3.CHIP / 2), cx, oy, (255, 255, 255))
+    # 個数のバッジ（丸）
+    cv.d.ellipse([222 * SC, 112 * SC, 262 * SC, 148 * SC], fill=spec["col"], outline=cream, width=3)
+    fn = ImageFont.truetype(cv.fp, 76 if spec["pieces"] < 100 else 60)
+    tw = cv.d.textlength(str(spec["pieces"]), font=fn)
+    cv.d.text((242 * SC - tw / 2, 116 * SC), str(spec["pieces"]), fill=navy, font=fn)
+    fp = ImageFont.truetype(cv.fp, 24)
+    cv.d.text((242 * SC - cv.d.textlength("PIECES", font=fp) / 2, 138 * SC), "PIECES", fill=navy, font=fp)
+    cv.text(172, 123, f"チップ {spec['chips']} 個", 22, cream)
+    cv.text(172, 130, f"お題カード {spec['cards']} 枚", 22, cream)
+    cv.text(172, 138, f"{spec['price']}", 22, spec["col"])
+    cv.text(12, 134, "popcorn.itya.site", 18, spec["col"])
+    cv.im.save(path)
+
+
+def display_fit(font, font_jp, path, marker=None):
+    """Display. のくぼみ: 5 つの型ぜんぶ用（今まで）と、型ごとの版の比べ"""
+    by_id, number = pieces()
+    rows = [("今まで: 5 つの型ぜんぶ用のくぼみ（すきまが大きい）", "D", "KT7"), ("数用（Sum のあと）", "D_num", "KT7"),
+            ("文字用（Join のあと）", "D_text", "KT5"), ("数のリスト用（Sort のあと）", "D_list", "KT11"), ("Bool 用（IsPrime のあと）", "D_bool", "B2")]
+    cv = Canvas(200, 14 + len(rows) * 66, font_jp)
+    for r, (name, d, prev) in enumerate(rows):
+        y = 8 + r * 66
+        cv.text(5, y, name, 16, (19, 32, 74))
+        x = 5.0
+        for cid in (prev, d):
+            draw_piece(cv, by_id[cid], number[cid], font, x, cv.h_mm - (y + 8 + 44), marker)
+            x += width_of(by_id[cid], font)
     cv.im.save(path)
 
 
@@ -567,6 +634,7 @@ def main():
         marker_options(font, font_jp, args.out / "marker-options.png")
         for k in SETS:
             set_card(k, font, font_jp, args.out / f"{k}-contents.png")
+        display_fit(font, font_jp, args.out / "display-fit.png")
         for k in PKG:
             package(k, font, font_jp, args.out / f"package-{k}.png")
 
