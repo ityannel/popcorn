@@ -183,21 +183,21 @@ def chip_plate(font: Path, path: Path):
 
 # ---------- ID ドット帯 ----------
 
-def id_bits(n: int):
-    bits = [(n >> i) & 1 for i in (4, 3, 2, 1, 0)]
+def id_bits(n: int, nbits: int = 5):
+    bits = [(n >> i) & 1 for i in range(nbits - 1, -1, -1)]
     parity = sum(bits) % 2  # 白いドットの数（ID 5 つ＋パリティ）が偶数になるように
     return [1] + bits + [parity]
 
 
-def id_band(n: int, left: float, right: float):
-    bits = id_bits(n)
-    total = len(bits) * DOT + (len(bits) - 1) * DOT_GAP
+def id_band(n: int, left: float, right: float, nbits: int = 5, dot: float = DOT, gap: float = DOT_GAP):
+    bits = id_bits(n, nbits)
+    total = len(bits) * dot + (len(bits) - 1) * gap
     x0 = (left + right) / 2 - total / 2
     dots = []
     for i, v in enumerate(bits):
         if v:
-            x = x0 + i * (DOT + DOT_GAP)
-            dots.append(box(x, BAND_Y - DOT / 2, x + DOT, BAND_Y + DOT / 2).buffer(-0.6, 16).buffer(0.6, 16))
+            x = x0 + i * (dot + gap)
+            dots.append(box(x, BAND_Y - dot / 2, x + dot, BAND_Y + dot / 2).buffer(-0.6, 16).buffer(0.6, 16))
     return unary_union(dots), total
 
 

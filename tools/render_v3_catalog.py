@@ -31,6 +31,7 @@ COLORS = {"value": (74, 176, 96), "tool": (72, 112, 212), "end": (240, 76, 140)}
 CHIP_COLOR = (240, 76, 140)
 SLOT = {"value": (50, 130, 70), "tool": (45, 75, 160), "end": (170, 40, 95)}
 SLOT_CL = 0.25
+NBITS, DOTSZ, DOTGAP = 6, 3.2, 1.0  # 本番は ID 6 ビット（64 種類）。ドットは 3.2 mm
 
 # 設定ピース（提案）。slots = スロットの数、example = 例のチップ。W は本体の横
 SETTING = [
@@ -93,7 +94,7 @@ def draw_piece(cv: Canvas, card, number, font: Path, ox, oy, show_ids=True):
             label = b._label(card["code"], font, (left + right) / 2, 31.0, 0.6)
             white.append(label)
             if show_ids:
-                band, _ = v3.id_band(number, left, right)
+                band, _ = v3.id_band(number, left, right, NBITS, DOTSZ, DOTGAP)
                 white.append(affinity.translate(band, 0, 4.0))  # 上のほう（y=40）に出す
         else:
             label, _ = b.code_label(card, font, b.CLEARANCE, sd)
@@ -102,7 +103,7 @@ def draw_piece(cv: Canvas, card, number, font: Path, ox, oy, show_ids=True):
             if arrow is not None:
                 white.append(arrow)
             if show_ids:
-                band, _ = v3.id_band(number, sd + 3.0, b.W - 3.0)
+                band, _ = v3.id_band(number, sd + 3.0, b.W - 3.0, NBITS, DOTSZ, DOTGAP)
                 white.append(band)
         cv.geom(unary_union(white), ox, oy, (255, 255, 255))
         return b.W
@@ -161,6 +162,92 @@ def catalog(font: Path, font_jp: Path, path: Path):
     cv.im.save(path)
 
 
+def _t(i, kind, code, label, ins, out, **kw):
+    d = dict(id=i, kind=kind, code=code, label=label, out=out, **kw)
+    if ins:
+        d["in"] = ins
+    return d
+
+
+EXPANSION = [
+    # 算数パック
+    _t("N1", "tool", ">> Abs", "絶対値", ["num"], "num"),
+    _t("N2", "tool", ">> Sqrt", "平方根", ["num"], "num"),
+    _t("N3", "tool", ">> Round", "四捨五入", ["num"], "num"),
+    _t("N4", "tool", ">> Floor", "切り捨て", ["num"], "num"),
+    _t("N5", "tool", ">> Ceil", "切り上げ", ["num"], "num"),
+    _t("N6", "tool", ">> Sign", "正か負か", ["num"], "num"),
+    _t("N7", "tool", "Calc (@", "たす・ひく・かける・わる", ["num"], "num", slots=2, example=["+", "5"]),
+    _t("N8", "tool", "Pow (", "N 乗", ["num"], "num", slots=1, example=["3"]),
+    _t("N9", "tool", "Mod (", "N で割った余り", ["num"], "num", slots=1, example=["7"]),
+    _t("N10", "value", "Range (", "1 から N の数のリスト", None, "list", slots=2, example=["1", "9"]),
+    # リストパック
+    _t("L1", "tool", ">> SortDesc", "大きい順", ["list"], "list"),
+    _t("L2", "tool", ">> Cumulative", "ここまでの合計", ["list"], "list"),
+    _t("L3", "tool", "Drop (", "前から N 個すてる", ["list"], "list", slots=1, example=["2"]),
+    _t("L4", "tool", ">> Last", "さいごの 1 つ", ["list"], "num"),
+    _t("L5", "tool", ">> Average", "平均", ["list"], "num"),
+    _t("L6", "tool", ">> Max", "最大", ["list"], "num"),
+    _t("L7", "tool", ">> Min", "最小", ["list"], "num"),
+    _t("L8", "tool", ">> Product", "ぜんぶ掛ける", ["list"], "num"),
+    _t("L9", "tool", ">> Median", "まん中の値", ["list"], "num"),
+    _t("L10", "tool", ">> Mode", "いちばん多い値", ["list"], "num"),
+    # もじパック
+    _t("T1", "tool", ">> Uppercase", "大文字にする", ["text"], "text"),
+    _t("T2", "tool", ">> Lowercase", "小文字にする", ["text"], "text"),
+    _t("T3", "tool", ">> Capitalize", "先頭だけ大文字", ["text"], "text"),
+    _t("T4", "tool", ">> Trim", "前後の空白を消す", ["text"], "text"),
+    _t("T5", "tool", ">> Words", "単語に分ける", ["text"], "tlist"),
+    _t("T6", "tool", ">> Lines", "行に分ける", ["text"], "tlist"),
+    _t("T7", "tool", "Split (", "区切りで分ける", ["text"], "tlist", slots=1, example=["a"]),
+    _t("T8", "tool", "Replace (", "文字を入れかえる", ["text"], "text", slots=2, example=["a", "b"]),
+    _t("T9", "tool", "Count (", "何回出るか", ["text"], "num", slots=1, example=["a"]),
+]
+LETTERS = list("abcdefghijklmnopqrstuvwxyz") + [",", " ", "-", "."]
+
+
+def expansion(font: Path, font_jp: Path, path: Path):
+    """追加ブロックの候補（案）を上から見た絵にする。ID は 26 番から"""
+    by_id = {c["id"]: c for c in EXPANSION}
+    number = {c["id"]: 26 + i for i, c in enumerate(EXPANSION)}
+    groups = [
+        ("算数パック（数 → 数）", ["N1", "N2", "N3", "N4"]),
+        ("", ["N5", "N6", "N7", "N8"]),
+        ("", ["N9", "N10"]),
+        ("リストパック（リスト → 数 / リスト）", ["L1", "L2", "L3", "L4"]),
+        ("", ["L5", "L6", "L7", "L8"]),
+        ("", ["L9", "L10"]),
+        ("もじパック（文字・文字のリスト）", ["T1", "T2", "T3", "T4"]),
+        ("", ["T5", "T6", "T7", "T8"]),
+        ("", ["T9"]),
+    ]
+    cell_w, row_h = 96.0, 44.0 + 22.0
+    W_mm = 4 * cell_w + 10
+    H_mm = len(groups) * row_h + 60
+    cv = Canvas(W_mm, H_mm, font_jp)
+    cv.text(5, 3, "追加ブロックの案（上から見たところ）。今の 4 つの型（数・文字・数のリスト・文字のリスト）のつなぎ目のままで、今のブロックとつながる", 17)
+    y_top = 14.0
+    for r, (head, ids) in enumerate(groups):
+        y = y_top + r * row_h
+        if head:
+            cv.text(5, y, head, 20, (19, 32, 74))
+        x = 5.0
+        for cid in ids:
+            card = by_id[cid]
+            draw_piece(cv, card, number[cid], font, x, H_mm - (y + 8 + 44))
+            cv.text(x, y + 8 + 44 + 2, f"{cid}  {card.get('label', '')}", 15)
+            x += cell_w
+    y = y_top + len(groups) * row_h
+    cv.text(5, y, "もじパックの文字チップ（a〜z と , 空白 - .）。数字チップは 0〜9 と > < = % × + （算数パックとリストパックにも入れる）", 17, (19, 32, 74))
+    for i, ch in enumerate(LETTERS):
+        r, c = divmod(i, 15)
+        cx = 5 + c * 18.0
+        oy = H_mm - (y + 10 + r * 18.0 + v3.CHIP)
+        cv.geom(v3.chip_shape(), cx, oy, CHIP_COLOR)
+        cv.geom(v3.glyph(ch if ch != " " else "_", font, v3.CHIP / 2, v3.CHIP / 2), cx, oy, (255, 255, 255))
+    cv.im.save(path)
+
+
 def example_line(font: Path, font_jp: Path, path: Path):
     """[5, 3, 8, 1, 6] >> Filter (@ > 2) >> Sort >> Take (2) >> Sum >> Display. をつなげたところ（こたえ 8）"""
     by_id, number = pieces()
@@ -189,6 +276,7 @@ def main():
     with v3.variant("C"):
         catalog(font, font_jp, args.out / "all-pieces-top-view.png")
         example_line(font, font_jp, args.out / "example-line-top-view.png")
+        expansion(font, font_jp, args.out / "expansion-blocks-top-view.png")
 
 
 if __name__ == "__main__":
