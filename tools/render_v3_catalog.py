@@ -194,7 +194,7 @@ def marker_geom(style: str, number: int, left: float, right: float):
     if style == "beads":
         n, d, pitch = NBITS + 1, 3.4, 3.9
         total = (n - 1) * pitch + d
-        x0 = left + d / 2  # 関数名の文字列の左端にそろえる
+        x0 = (left + right) / 2 - total / 2 + d / 2  # 左右中央
         y = 13.0  # 文字の列（中心 25）のすぐ下
         gs = []
         for i, v in enumerate(bits + [par]):
