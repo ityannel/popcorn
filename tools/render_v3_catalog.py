@@ -40,6 +40,7 @@ TOKEN_PX = 0.62  # コードの文字（チップ以外）の 1 ドットの大�
 GAP = 1.6  # 並びの要素のあいだ
 ROW_Y = 25.0  # 設定ピースの 1 行の中心（下から）
 MARKER = "beads"
+GRIP_MM = 0.1  # くぼみの入口の「押さえ」が首にくいこむ量（mm・片側）
 NBITS = 7  # ID は 7 ビット（128 種類。ブロックは Bool まで入れて 68 種）
 TAB = 26.0  # 出っぱりの長さ（絵の余白に入れる）
 
@@ -627,6 +628,7 @@ def main():
     MARKER = args.marker
     with v3.variant("C"):
         v3.enable_bool()
+        v3.enable_grip(GRIP_MM)
         all_pieces(font, font_jp, args.out / "all-pieces-top-view.png")
         example_line(font, font_jp, args.out / "example-line-top-view.png")
         expansion(font, font_jp, args.out / "expansion-blocks-top-view.png")

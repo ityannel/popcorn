@@ -76,6 +76,80 @@ def enable_bool(half_diag: float = 10.5):
     b.SYMBOL["bool"] = "◇"
 
 
+# ---------- はまったあと動かないようにする「押さえ」（クラッシュリブ） ----------
+GRIP = 0.0  # 首にくいこませる量（mm・片側）。0 なら押さえなし
+GRIP_V0, GRIP_V1 = 1.4, 3.9  # くぼみの入口から数えた押さえの範囲（どの型の首もここは同じ太さ）
+
+
+def grip_ribs(interference: float, clearance: float = None):
+    """くぼみの入口の首のすきまの両がわに、ごく小さなでっぱりを足す。出っぱりの首（太さ neck_w）に
+    interference だけくいこんで、はまった型を動かなくする。上から（z 方向に）落としてはめるので、くいこみはそのとき押される。
+    座標は くぼみの局所（横 u, ふちから外へ v）"""
+    if interference <= 0:
+        return None
+    c = b.CLEARANCE if clearance is None else clearance
+    half = b.J["neck_w"] / 2
+    ribs = []
+    for sgn in (-1, 1):
+        u0, u1 = sorted((sgn * (half + c + 0.3), sgn * (half - interference)))
+        r = box(u0, GRIP_V0, u1, GRIP_V1)
+        ribs.append(r.buffer(-0.25, 16).buffer(0.25, 16))
+    return unary_union(ribs)
+
+
+def enable_grip(interference: float = 0.1):
+    """b.outline と b.coupon（くぼみの小片）に押さえを足す。何度よんでも 1 回だけ"""
+    global GRIP
+    GRIP = interference
+    if getattr(b, "_grip_patched", False):
+        return
+    orig_outline, orig_coupon = b.outline, b.coupon
+
+    def outline(card, clearance=b.CLEARANCE):
+        body = orig_outline(card, clearance)
+        if card.get("in") and GRIP > 0:
+            body = orient(body.union(b._place(grip_ribs(GRIP, clearance), 0)), 1.0)
+        return body
+
+    def coupon(kind, font_path, clearance=None):
+        body, text = orig_coupon(kind, font_path, clearance)
+        if clearance is not None and GRIP > 0:
+            ribs = affinity.affine_transform(grip_ribs(GRIP, clearance), [0, 1, -1, 0, 0, b.COUPON_D / 2])
+            body = orient(body.union(ribs), 1.0)
+        return body, text
+
+    b.outline, b.coupon = outline, coupon
+    b._grip_patched = True
+
+
+@contextlib.contextmanager
+def grip(interference: float):
+    global GRIP
+    old = GRIP
+    enable_grip(interference)
+    GRIP = interference
+    try:
+        yield
+    finally:
+        GRIP = old
+
+
+def grip_plate(font: Path, path: Path):
+    """押さえの強さ 3 段（0.0 / 0.1 / 0.2 mm のくいこみ）。それぞれ、出っぱり 1 つ＋くぼみ 1 つ（数 ●）"""
+    items = []
+    y = 0.0
+    for g in (0.0, 0.1, 0.2):
+        x = 0.0
+        for kind in ("num", "text"):
+            with variant("C"), grip(g):
+                cell, w = joint_cell(kind, f"{g:.1f}", font)
+            for geom, z0, z1, dx in cell:
+                items.append((geom, z0, z1, x + dx, y))
+            x += w + 10.0
+        y -= b.COUPON_D + 8.0
+    return emit(items, path, "popcorn v3 grip test")
+
+
 @contextlib.contextmanager
 def variant(name: str):
     old = dict(b.J)
@@ -410,6 +484,7 @@ def main():
     size, bits = idband_plate(font, out / "2-idband-test-v3.stl")
     info["2-idband-test-v3"] = size
     info["3-pin-test-v3"] = pin_plate(out / "3-pin-test-v3.stl")
+    info["4-grip-test-v3"] = grip_plate(font, out / "4-grip-test-v3.stl")
     (out / "v3-test.json").write_text(json.dumps({"sizes_mm": info, "id_bits": bits}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for k, v in info.items():
         print(k, v)
