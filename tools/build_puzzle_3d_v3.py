@@ -2,7 +2,7 @@
 
 作るもの（--out の下）:
   0-joint-test-list-v3.stl   リスト型 [■] [▲] の つなぎ目 3 種（A=今の v2 / B=頭 22 mm / C=頭 22 mm＋首 6 mm（● ▲ は 5.5 mm））を 1 枚で比べる
-  0-joint-test-scalar-v3.stl 数 ● 文字 ▲ の つなぎ目 2 種（A=今の v2 / C=首 5.5 mm）
+  0-joint-test-scalar-v3.stl 数 ● 文字 ▲ の つなぎ目 2 種（A=今の v2 / C=首 5.5 mm）と、Bool ◇（C）
   1-chip-test-v3.stl         数字チップのスロット 3 つ（すきま .15 / .25 / .35）とチップ 14 個
   2-idband-test-v3.stl       上の面の ID ドット帯つきピース 3 枚（KV1 → KT9 → D）
   3-pin-test-v3.stl          案 B の積み上げ用ピン 3 種（● ▲ リスト）。ピンが上、穴が下の向きで刷る
@@ -52,6 +52,28 @@ CHIP_GLYPHS = list("0123456789") + [">", "<", "=", "%"]
 DOT = 3.5
 DOT_GAP = 1.25
 BAND_Y = b.D - 8.0
+
+
+def enable_bool(half_diag: float = 10.5):
+    """Bool 型のつなぎ目（ひし形 ◇）を足す。ひし形の頂点が下（ふち側）と上に来る。
+    他の 4 型とは、どのくぼみにも 2 mm 以上はみ出して入らない（検査済み: 半対角 10.5 mm）。
+    tab()・TYPES・SYMBOL に登録するだけなので、build_puzzle_3d.py の check()・coupon() がそのまま使える。"""
+    if "bool" in b.TYPES:
+        return
+    orig = b.tab
+
+    def tab(kind: str):
+        if kind != "bool":
+            return orig(kind)
+        y0, d = b.J["one_neck"], half_diag
+        head = b._round(Polygon([(0, y0), (d, y0 + d), (0, y0 + 2 * d), (-d, y0 + d)]), b.J["round"])
+        shape = unary_union([box(-b.J["neck_w"] / 2, -5.0, b.J["neck_w"] / 2, y0 + 3.0), head])
+        shape = b._round(b._fillet(shape, b.J["fillet"]), b.J["round"])
+        return shape.intersection(box(-40, -0.01, 40, 60))
+
+    b.tab = tab
+    b.TYPES = (*b.TYPES, "bool")
+    b.SYMBOL["bool"] = "◇"
 
 
 @contextlib.contextmanager
@@ -372,6 +394,7 @@ def main():
         sys.exit(0 if (pin_check() & chip_check()) else 1)
     assert args.fonts, "--fonts が要る"
     font = args.fonts / "DotGothic16-Regular.ttf"
+    enable_bool()
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
     info = {}
@@ -381,7 +404,7 @@ def main():
          [("list", "C"), ("tlist", "C")]],
         font, out / "0-joint-test-list-v3.stl")
     info["0-joint-test-scalar-v3"] = joint_plate(
-        [[("num", "A"), ("text", "A")], [("num", "C"), ("text", "C")]],
+        [[("num", "A"), ("text", "A")], [("num", "C"), ("text", "C")], [("bool", "C")]],
         font, out / "0-joint-test-scalar-v3.stl")
     info["1-chip-test-v3"] = chip_plate(font, out / "1-chip-test-v3.stl")
     size, bits = idband_plate(font, out / "2-idband-test-v3.stl")
