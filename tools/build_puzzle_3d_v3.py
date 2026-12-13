@@ -150,6 +150,22 @@ def grip_plate(font: Path, path: Path):
     return emit(items, path, "popcorn v3 grip test")
 
 
+def merge_types():
+    """数のリストと文字のリストを 1 つの「リスト」にまとめる（型は 数・文字・リスト・Bool の 4 つ）。
+    b.TYPES から tlist を外す。カードは merge_card() で付け替える"""
+    b.TYPES = tuple(t for t in b.TYPES if t != "tlist")
+
+
+def merge_card(card: dict) -> dict:
+    """in / out の tlist を list に付け替えたカードを返す（もとのカードは変えない）"""
+    c = dict(card)
+    if c.get("in"):
+        c["in"] = list(dict.fromkeys("list" if t == "tlist" else t for t in c["in"]))
+    if c.get("out") == "tlist":
+        c["out"] = "list"
+    return c
+
+
 @contextlib.contextmanager
 def variant(name: str):
     old = dict(b.J)
@@ -469,13 +485,12 @@ def main():
     assert args.fonts, "--fonts が要る"
     font = args.fonts / "DotGothic16-Regular.ttf"
     enable_bool()
+    merge_types()
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
     info = {}
     info["0-joint-test-list-v3"] = joint_plate(
-        [[("list", v) for v in "ABC"[:1]] + [("tlist", "A")],
-         [("list", "B"), ("tlist", "B")],
-         [("list", "C"), ("tlist", "C")]],
+        [[("list", "A")], [("list", "B")], [("list", "C")]],
         font, out / "0-joint-test-list-v3.stl")
     info["0-joint-test-scalar-v3"] = joint_plate(
         [[("num", "A"), ("text", "A")], [("num", "C"), ("text", "C")], [("bool", "C")]],
