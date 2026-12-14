@@ -443,22 +443,14 @@ def marker_options(font, font_jp, path):
 # ---------- セットごとの中身 ----------
 
 SETS = {
-    "set-8": dict(
-        title="スターターセット（厳選 8 種）", price="1,000 円（仮）",
+    "basic": dict(
+        title="ベーシックセット（厳選 8 ピース）",
         groups=[("値（緑）", ["S2"]), ("道具（青）", ["S3", "S5", "S4", "KT11", "KT7", "KT8"]), ("おわり（ピンク）", ["D"])],
         chips={**{str(i): 2 for i in range(10)}, ">": 1, "<": 1, "=": 1, "×": 1},
         papers=10, note="リストを加工して数を出す話だけで遊べる最小セット。型は数とリストだけ",
     ),
-    "set-16": dict(
-        title="ベーシックセット（16 種）", price="1,500 円（仮）",
-        groups=[("値（緑）", ["S1", "S2", "KV2", "N10"]),
-                ("道具（青）", ["S3", "S5", "S4", "S6", "N7", "KT11", "KT12", "KT7", "KT8", "KT3", "KT5"]),
-                ("おわり（ピンク）", ["D"])],
-        chips={**{str(i): 3 for i in range(10)}, ">": 1, "<": 1, "=": 1, "%": 1, "×": 1, "+": 1},
-        papers=20, note="8 種セットを含む。数・リスト・文字の 3 つの型をひととおり触れる",
-    ),
-    "set-complete": dict(
-        title="マスターセット（コンプリート 54 種）", price="5,000 円（仮）限定 2 セット",
+    "master": dict(
+        title="マスターセット（54 ピース・限定 2 セット）",
         groups=[("値（緑）", ["S1", "S2", "KV2", "KV4", "N10", "B13", "B14"]),
                 ("設定ピース（青）", ["S3", "S4", "S5", "S6", "N7", "L3", "T7", "T8", "B1", "B4", "B6", "B7", "B8", "B9", "B12"]),
                 ("道具（青）算数・リスト・もじ・真偽", ["KT1", "KT2", "KT3", "KT4", "KT5", "KT6", "KT7", "KT8", "KT9", "KT11", "KT12", "KT14",
@@ -482,7 +474,7 @@ def set_card(key, font, font_jp, path, marker=None, max_w=440.0):
     chip_rows = (len(spec["chips"]) + 14) // 15
     extra = 20 + chip_rows * 26 + 40
     cv = catalog_canvas(by_id, groups, font, font_jp, max_w, extra=extra)
-    cv.text(5, 3, f"{spec['title']}  {spec['price']}", 22, (19, 32, 74))
+    cv.text(5, 3, spec["title"], 22, (19, 32, 74))
     cv.text(5, 10, f"ピース {n_pieces} 個 ・ チップ {n_chips} 個 ・ 紙（お題カード）{spec['papers']} 枚 ・ 説明 1 枚。{spec['note']}", 15)
     # ピース
     y = 20.0
@@ -521,12 +513,10 @@ def set_card(key, font, font_jp, path, marker=None, max_w=440.0):
 
 
 PKG = {
-    "starter": dict(name="スターターセット", en="STARTER", series="8ピース", col=(255, 214, 90), dark=(224, 170, 30), box=(34, 86, 190),
-                    rows=[["S2", "S3", "KT11"], ["S4", "KT7", "D"]], pieces=8, chips=24, cards=10, price="1,000 円（仮）", quests=10, quote="リストをつなげて答えを出そう"),
-    "basic": dict(name="ベーシックセット", en="BASIC", series="16ピース", col=(110, 200, 245), dark=(70, 160, 220), box=(24, 120, 120),
-                  rows=[["S1", "N7", "KT8", "D"], ["KV2", "KT3", "KT12", "KT5", "D"]], pieces=16, chips=36, cards=20, price="1,500 円（仮）", quests=20, quote="数・リスト・文字をひととおり"),
+    "basic": dict(name="ベーシックセット", en="BASIC", series="8ピース", col=(255, 214, 90), dark=(224, 170, 30), box=(34, 86, 190),
+                  rows=[["S2", "S3", "KT11"], ["S4", "KT7", "D"]], pieces=8, chips=24, cards=10, quests=10, quote="リストをつなげて答えを出そう"),
     "master": dict(name="マスターセット", en="MASTER", series="54ピース", col=(255, 120, 170), dark=(210, 70, 125), box=(120, 40, 150),
-                   rows=[["S2", "B7", "B12", "D"], ["KV2", "T1", "KT3", "KT12", "KT5"], ["S1", "N7", "N8", "KT8", "D"]], pieces=54, chips=88, cards=40, price="5,000 円（仮）限定 2 セット", quests=40, quote="ぜんぶ入り。自分でお題を作れる"),
+                   rows=[["S2", "B7", "B12", "D"], ["KV2", "T1", "KT3", "KT12", "KT5"], ["S1", "N7", "N8", "KT8", "D"]], pieces=54, chips=88, cards=40, quests=40, quote="ぜんぶ入り。自分でお題を作れる"),
 }
 
 
@@ -628,7 +618,7 @@ def package(key, font, font_jp, path, marker=None):
     # 右下: 中身と値段
     _ctext(cv, 232, 186, f"ピース {spec['pieces']} ・ チップ {spec['chips']} ・ お題カード {spec['cards']}", 17, cream)
     rrect(cv, 196, 196, 292, 214, 5, spec["col"])
-    _ctext(cv, 244, 198, spec["price"] + "  popcorn.itya.site", 17, navy)
+    _ctext(cv, 244, 198, "popcorn.itya.site", 17, navy)
     # ポップコーンの粒
     rnd = random.Random(key)
     for k in range(10):
