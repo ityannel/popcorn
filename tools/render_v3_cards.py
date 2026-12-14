@@ -66,7 +66,7 @@ CARDS = [
          how="5 + 3 + 8 + 1 + 6", chain=["S2", "KT7", "D"]),
     dict(kit="basic", no=4, level=2, q="4 より大きい数は いくつ ある？", pieces=["S3", "KT8", "D"], chips=[">", "4"], steps=[("Filter", ">", 4), ("Length",)],
          how="4 より大きいのは 5, 8, 6", chain=["S2", "S3", "KT8", "D"], over={"S3": [">", "4"]}),
-    dict(kit="basic", no=10, level=3, q="2 倍にして、小さい 3 つを 足そう", pieces=["S5", "KT11", "S4", "KT7", "D"], chips=["×", "2", "3"],
+    dict(kit="basic", no=10, level=3, q="2 倍にして、小さい 3 つを 足そう", pieces=["S5", "KT11", "S4", "KT7", "D"], chips=["*", "2", "3"],
          steps=[("Map", 2), ("Sort",), ("Take", 3), ("Sum",)], how="2 倍 → 小さい順 2 6 10 12 16 → 前から 3 つ 2 6 10",
          chain=["S2", "S5", "KT11", "S4", "KT7", "D"], over={"S4": ["3"]}),
     dict(kit="master", no=1, level=3, q="7 より大きい数が あれば 1、なければ 0 を出そう", pieces=["B7", "B12", "D"], chips=[">", "7", "1", "0"],

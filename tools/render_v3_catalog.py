@@ -66,7 +66,7 @@ SETTING = [
     T("S2", "value", "リストの入れ物", None, "list", ["[", "$", ",", "$", ",", "$", ",", "$", ",", "$", "]"], ["5", "3", "8", "1", "6"]),
     T("S3", "tool", "条件でしぼる", ["list"], "list", ["Filter(@", "$", "$", ")"], [">", "4"]),
     T("S4", "tool", "前から N 個", ["list"], "list", ["Take(", "$", ")"], ["2"]),
-    T("S5", "tool", "ぜんぶ N 倍など", ["list"], "list", ["Map(@", "$", "$", ")"], ["×", "2"]),
+    T("S5", "tool", "ぜんぶ N 倍など", ["list"], "list", ["Map(@", "$", "$", ")"], ["*", "2"]),
     T("S6", "tool", "条件に合う数", ["list"], "num", ["Count(@", "$", "$", ")"], [">", "3"]),
 ]
 EXPANSION = [
@@ -119,7 +119,7 @@ BOOLPACK = [
     F("B11", "tool", ">> Not", "はんたい", ["bool"], "bool"),
     T("B12", "tool", "true なら A、false なら B", ["bool"], "num", ["Check(T:", "$", "F:", "$", ")"], ["1", "0"]),
 ]
-CHIPS = list("0123456789") + [">", "<", "=", "%", "×", "+"]
+CHIPS = list("0123456789") + [">", "<", "=", "%", "*", "+"]
 LETTERS = list("abcdefghijklmnopqrstuvwxyz") + [",", "_", "-", "."]
 
 
@@ -368,7 +368,7 @@ def all_pieces(font, font_jp, path, marker=None, max_w=440.0):
     cv = catalog_canvas(by_id, groups, font, font_jp, max_w, extra=60)
     cv.text(5, 3, "案A 本番のブロック（上から見たところ）。白は文字・矢印・ID のしるし（上の面に浮き出す）。色つきの四角いくぼみ=チップのスロット", 17)
     y = draw_groups(cv, by_id, number, groups, font, max_w, marker)
-    draw_chips(cv, y, font, CHIPS, "数字チップ（14 mm 角・3 mm 厚。白い数字は上に 0.8 mm 浮く）0〜9 と > < = % × +")
+    draw_chips(cv, y, font, CHIPS, "数字チップ（14 mm 角・3 mm 厚。白い数字は上に 0.8 mm 浮く）0〜9 と > < = % * +")
     cv.im.save(path)
 
 
@@ -446,7 +446,7 @@ SETS = {
     "basic": dict(
         title="ベーシックセット（厳選 8 ピース）",
         groups=[("値（緑）", ["S2"]), ("道具（青）", ["S3", "S5", "S4", "KT11", "KT7", "KT8"]), ("おわり（ピンク）", ["D"])],
-        chips={**{str(i): 2 for i in range(10)}, ">": 1, "<": 1, "=": 1, "×": 1},
+        chips={**{str(i): 2 for i in range(10)}, ">": 1, "<": 1, "=": 1, "*": 1},
         papers=10, note="リストを加工して数を出す話だけで遊べる最小セット。型は数とリストだけ",
     ),
     "master": dict(
@@ -457,7 +457,7 @@ SETS = {
                                            "N1", "N2", "N3", "N4", "N8", "N9", "L1", "L4", "L5", "L6", "L7", "L9",
                                            "T1", "T2", "T4", "T5", "B2", "B5", "B11"]),
                 ("おわり（ピンク）", ["D"])],
-        chips={**{str(i): 4 for i in range(10)}, **{c: 3 for c in ">< =%×+".replace(" ", "")},
+        chips={**{str(i): 4 for i in range(10)}, **{c: 3 for c in ">< =%*+".replace(" ", "")},
                **{c: 1 for c in "abcdefghijklmnopqrstuvwxyz"}, ",": 1, "_": 1, "-": 1, ".": 1},
         papers=40, note="ここまでの全ブロック。Bool 12 種を含む（切った 10 種は入れない）",
     ),

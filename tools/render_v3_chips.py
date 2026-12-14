@@ -45,7 +45,7 @@ def main():
         y = 30.0
         T(8, y, "1  どんなチップが何個入るか（下の数字: ベーシック / マスター）", 18)
         basic, master = r.SETS["basic"]["chips"], r.SETS["master"]["chips"]
-        allc = list("0123456789") + list("><=%×+") + list("abcdefghijklmnopqrstuvwxyz") + [",", "_", "-", "."]
+        allc = list("0123456789") + list("><=%*+") + list("abcdefghijklmnopqrstuvwxyz") + [",", "_", "-", "."]
         per, pitch = 15, 19.0
         for i, ch in enumerate(allc):
             rr, c = divmod(i, per)
@@ -80,7 +80,7 @@ def main():
         y += 46
         T(8, y, "3  どのピースのどこに差すか（$ がチップの穴、青い枠）", 18)
         slots = [(c["label"], c["tokens"].count("$")) for c in r.SETTING + r.EXPANSION + r.BOOLPACK if "tokens" in c and c["id"] != "T9"]
-        ex = [("S3", ">", "4"), ("S5", "×", "2"), ("S4", "2", None), ("S2", None, None)]
+        ex = [("S3", ">", "4"), ("S5", "*", "2"), ("S4", "2", None), ("S2", None, None)]
         x0 = 8.0
         cards = {"S3": ["Filter(@", ">", "4", ")"]}
         by = dict(by_id)
@@ -92,7 +92,7 @@ def main():
                 r.draw_piece(cv, by[cid], number[cid], font, x, cv.h_mm - (top + k * 50 + 44), None)
                 x += r.width_of(by[cid], font) - 4
         top += 50
-        T(8, top + 48, "差した例: [5,3,8,1,6] → Filter(@ > 4) で 5 8 6 → Map(@ × 2) で 10 16 12 → Take(2) で 10 16", 14)
+        T(8, top + 48, "差した例: [5,3,8,1,6] → Filter(@ > 4) で 5 8 6 → Map(@ * 2) で 10 16 12 → Take(2) で 10 16", 14)
         # 設定ピースの穴の数
         T(8, top + 58, "チップの穴の数（マスターの設定ピース {} 種）".format(len(slots)), 15)
         txt = []
