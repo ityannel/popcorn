@@ -38,6 +38,7 @@ SLOT_CL = 0.25
 CHIP_W = v3.CHIP + 2 * SLOT_CL  # スロットの一辺
 TOKEN_PX = 0.62  # コードの文字（チップ以外）の 1 ドットの大きさ(mm)
 GAP = 1.6  # 並びの要素のあいだ
+TEXT_CHIP_GAP = 3.2  # 文字とチップのあいだ
 ROW_Y = 25.0  # 設定ピースの 1 行の中心（下から）
 MARKER = "beads"
 GRIP_MM = 0.1  # くぼみの入口の「押さえ」が首にくいこむ量（mm・片側）
@@ -228,15 +229,25 @@ def piece_layout(card, font: Path):
     sd = b.socket_depth(card)
     items, x = [], sd + 3.0
     ex = iter(card.get("example", []))
+    prev_text = False
     for t in card["tokens"]:
         if t == "$":
+            if prev_text:
+                x += TEXT_CHIP_GAP - GAP  # 文字（@ など）とチップがくっつかないように
             items.append(("slot", x, CHIP_W, next(ex, None)))
             x += CHIP_W + GAP
+            prev_text = False
         else:
             shape, w = run_text(t, font)
             items.append(("text", x, w, shape))
             x += w + (GAP * 0.4 if t in (",", "]") or t.startswith(")") or t.startswith('"') else GAP)
-    W = max(64.0, float(int(x + 3.0 - GAP + 0.99)))
+            prev_text = True
+    start, end = sd + 3.0, x - GAP
+    W = max(64.0, float(int(end + 3.0 + 0.99)))
+    shift = ((W - 3.0) - start - (end - start)) / 2 - start + start  # 左右中央: 左の余白 = 右の余白
+    shift = ((W - 3.0) - end + 0.0 - 0.0) / 2 - 0.0
+    shift = ((W - 3.0 - start) - (end - start)) / 2
+    items = [(k, xx + shift, w, pl) for k, xx, w, pl in items]
     return W, items
 
 

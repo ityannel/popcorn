@@ -25,7 +25,7 @@ import build_puzzle_3d as b  # noqa: E402
 import build_puzzle_3d_v3 as v3  # noqa: E402
 import render_v3_catalog as r  # noqa: E402
 
-VERSION = "v3m-20261214"  # ファイル名の先頭。形を変えたら上げる
+VERSION = "v3m-20261214b"  # ファイル名の先頭。形を変えたら上げる
 BED = 180.0  # プレートに入る範囲（mm 角）。刷るプリンターの実際の範囲で確かめること
 GAP = 6.0  # ピースのあいだの最小のすきま（出っぱりもふくめて）
 CHIP_GAP = 4.0

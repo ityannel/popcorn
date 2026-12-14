@@ -250,8 +250,15 @@ def chip_shape():
     return rounded_box(CHIP, CHIP, CHIP_R)
 
 
+LOW_GLYPHS = set(",._")  # 基準線（数字の下端）にそろえて下げる文字
+
+
 def glyph(text: str, font: Path, cx: float, cy: float, px: float = 0.75):
-    return b._label(text, font, cx, cy, px)
+    g = b._label(text, font, cx, cy, px)
+    if text in LOW_GLYPHS and not g.is_empty:
+        ref = b._label("0", font, cx, cy, px)
+        g = affinity.translate(g, 0, ref.bounds[1] - g.bounds[1])
+    return g
 
 
 def chip_layers(ch: str, font: Path):
