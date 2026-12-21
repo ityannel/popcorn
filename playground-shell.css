@@ -1337,6 +1337,20 @@ html[data-theme^="popcorn"] .theme-card { border: 2px solid var(--border); borde
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 4px 0; border-top: 1px solid var(--soft-border); }
 .stepper { display: flex; align-items: center; gap: 6px; }
 .stepper output { min-width: 28px; text-align: center; }
+.secret-group .dialog-detail { margin-bottom: 8px; line-height: 1.6; }
+.secret-group code { font-family: var(--code-font); }
+.secret-empty { margin: 0; padding: 8px 0; opacity: .6; font-size: 12px; border-top: 1px solid var(--soft-border); }
+.secret-row { flex-wrap: wrap; }
+.secret-name { font: 600 13px var(--code-font); }
+.secret-value { flex: 1; min-width: 6em; overflow-wrap: anywhere; font: 12px var(--code-font); opacity: .7; }
+.secret-value.shown { opacity: 1; user-select: all; }
+.secret-actions { display: flex; gap: 6px; }
+.dialog-btn.danger-text { color: var(--danger); }
+.secret-form { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--soft-border); }
+.secret-input { flex: 1 1 10em; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--soft-border); border-radius: 4px; background: var(--ed-bg); color: var(--side-fg); font: 13px var(--code-font); }
+html[data-theme^="popcorn"] .secret-input { border: 2px solid var(--border); border-radius: 0; }
+.secret-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 12px; }
+.secret-error:empty { display: none; }
 .set-toggle { width: 18px; height: 18px; accent-color: var(--btn-bg); }
 .keys-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .keys-table td { padding: 5px 4px; border-top: 1px solid var(--soft-border); }

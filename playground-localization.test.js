@@ -98,7 +98,7 @@ for (const [input, expected] of [
   ["TypeError: Take requires (List or Str, n)", "型エラー: 「Take」には、(リストか文字列, n) を渡してください。"],
   ["RuntimeError: Mod divisor must not be 0", "実行時エラー: 「Mod」の割る数は 0 にできません。"],
   ["RuntimeError: Chunk size must be at least 1", "実行時エラー: 「Chunk」の大きさは 1 以上にしてください。"],
-  ["RuntimeError: Ask needs the environment variable POPCORN_AI_URL", "実行時エラー: 「Ask」を使うには、環境変数 POPCORN_AI_URL を設定してください。"],
+  ["RuntimeError: Ask needs the environment variable POPCORN_AI_URL", "実行時エラー: 「Ask」を使うには、設定の「秘密の値」に POPCORN_AI_URL を入れてください。"],
   ["NetworkError: Ask was refused with status 401: bad", "通信エラー: 「Ask」は、送り先に断られました（状態 401: bad）。"],
   ["TypeError: Ask option 'colour' is not known", "型エラー: 「Ask」のオプション「colour」は、ありません。"],
   ["RuntimeError: Clamp requires min <= max", "実行時エラー: 「Clamp」は、最小を最大以下にしてください。"],
@@ -123,4 +123,18 @@ assert.equal(
 assert.equal(
   localizeError("SyntaxError: '[r]' must be the last parameter at line 1, column 1"),
   "文法エラー: 「[r]」は、いちばん最後の引数にします。（1行目）",
+);
+
+// 秘密の値（Playground の環境変数）とブラウザからの通信
+assert.equal(
+  localizeError("RuntimeError: Ask needs the environment variable POPCORN_AI_URL"),
+  "実行時エラー: 「Ask」を使うには、設定の「秘密の値」に POPCORN_AI_URL を入れてください。",
+);
+assert.match(
+  localizeError("NetworkError: Fetch could not reach 'https://x.test/' from the browser (the site may not allow requests from web pages): TypeError: Failed to fetch"),
+  /^通信エラー: 「Fetch」は https:\/\/x\.test\/ につながりませんでした。/,
+);
+assert.equal(
+  localizeError("NetworkError: Fetch failed: HTTP Error 404: nope"),
+  "通信エラー: 「Fetch」は失敗しました（状態 404: nope）。",
 );

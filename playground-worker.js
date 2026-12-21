@@ -27,11 +27,34 @@ let pyodide = null;
 let readyPromise = null;
 let inputSequence = 0;
 const pendingInputs = new Map();
+// 設定の「秘密の値」。出力に値そのものが出たら，画面に届く前に伏せ字にする。
+const SECRET_MASK = "••••••";
+const MIN_MASKED_LENGTH = 4;
+let secretValues = [];
+
+function setSecrets(secrets) {
+  const values = Object.values(secrets ?? {})
+    .map((value) => String(value ?? ""))
+    .filter((value) => value.length >= MIN_MASKED_LENGTH);
+  // 長い値から伏せる（短い値が長い値の一部のときに，長いほうが残らないように）
+  const forms = new Set();
+  for (const value of values) {
+    forms.add(value);
+    forms.add(JSON.stringify(value).slice(1, -1));
+  }
+  secretValues = [...forms].sort((a, b) => b.length - a.length);
+}
+
+function maskSecrets(text) {
+  let masked = String(text ?? "");
+  for (const value of secretValues) masked = masked.split(value).join(SECRET_MASK);
+  return masked;
+}
 
 self.waitForTerminalInput = (prompt) => new Promise((resolve) => {
   const id = ++inputSequence;
   pendingInputs.set(id, resolve);
-  self.postMessage({ type: "input", id, prompt: String(prompt ?? "") });
+  self.postMessage({ type: "input", id, prompt: maskSecrets(prompt) });
 });
 
 function sourceUrl(file) {
@@ -119,18 +142,20 @@ json.dumps({
   return readyPromise;
 }
 
-async function runProgram(source, lessonId = null, path = null, files = null) {
+async function runProgram(source, lessonId = null, path = null, files = null, secrets = {}) {
   const runtime = await boot();
+  setSecrets(secrets);
   runtime.setStdout({
-    batched: (text) => self.postMessage({ type: "stream", channel: "stdout", text }),
+    batched: (text) => self.postMessage({ type: "stream", channel: "stdout", text: maskSecrets(text) }),
   });
   runtime.setStderr({
-    batched: (text) => self.postMessage({ type: "stream", channel: "stderr", text }),
+    batched: (text) => self.postMessage({ type: "stream", channel: "stderr", text: maskSecrets(text) }),
   });
   runtime.globals.set("__popcorn_source", source);
   runtime.globals.set("__popcorn_lesson_id", lessonId);
   runtime.globals.set("__popcorn_path", path);
   runtime.globals.set("__popcorn_files", JSON.stringify(files ?? {}));
+  runtime.globals.set("__popcorn_secrets", JSON.stringify(secrets ?? {}));
 
   const payload = await runtime.runPythonAsync(`
 import json
@@ -139,7 +164,10 @@ from popcorn_lang.cli import evaluate, format_error, get_ast_json
 from popcorn_lang.evaluator import Evaluator
 from popcorn_lang.lessons import validate_lesson
 from popcorn_lang.testing import run_tests_after_program
+from popcorn_lang import pop_builtins as __pop_builtins
 
+# 秘密の値は，このプログラムの Env だけが読む（環境変数の代わり）
+__pop_builtins.BROWSER_ENV = json.loads(__popcorn_secrets)
 __started = time.perf_counter()
 try:
     __evaluator = Evaluator()
@@ -173,10 +201,11 @@ except Exception as __error:
         "error": format_error(__error),
         "ast": json.loads(get_ast_json(__popcorn_source)),
     }
+__pop_builtins.BROWSER_ENV = {}
 __payload["elapsedMs"] = round((time.perf_counter() - __started) * 1000, 2)
 json.dumps(__payload, ensure_ascii=False, default=str)
 `);
-  self.postMessage({ type: "result", ...JSON.parse(payload) });
+  self.postMessage({ type: "result", ...JSON.parse(maskSecrets(payload)) });
 }
 
 async function analyzeProgram(source, requestId) {
@@ -237,7 +266,10 @@ async function preflightProgram(source, requestId) {
   runtime.globals.set("__popcorn_source", source);
   const payload = await runtime.runPythonAsync(`
 import json
+from popcorn_lang import pop_builtins as __pop_builtins
 from popcorn_lang.cli import evaluate, format_error
+# AI が作ったコードの下見なので，秘密の値は見せない
+__pop_builtins.BROWSER_ENV = {}
 try:
     __result = await evaluate(__popcorn_source)
     __payload = {"ok": True, "result": __result}
@@ -292,6 +324,7 @@ self.addEventListener("message", (event) => {
       message.lessonId ? String(message.lessonId) : null,
       message.path ? String(message.path) : null,
       message.files && typeof message.files === "object" ? message.files : null,
+      message.secrets && typeof message.secrets === "object" ? message.secrets : {},
     ).catch((error) => {
       self.postMessage({
         type: "result",
