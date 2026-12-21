@@ -23,6 +23,12 @@
     "comments": {
       "patterns": [
         {
+          "comment": "//: の下の、それより深く字下げした行（と空行）は、まとめてコメント",
+          "name": "comment.block.indented.popcorn",
+          "begin": "^([ \\t]*)(//:)",
+          "end": "^(?!\\1[ \\t]+\\S|[ \\t]*$)"
+        },
+        {
           "name": "comment.line.double-slash.popcorn",
           "match": "//.*$"
         }

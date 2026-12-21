@@ -95,6 +95,7 @@ TEXT = {
     " 文字を小さく": " Zoom Out",
     " 文字を大きく": " Zoom In",
     " テーマを選ぶ": " Color Theme",
+    "タブをすべて閉じる": "Close all tabs",
     "停止": "Stop",
     "実行（Ctrl+Enter）": "Run (Ctrl+Enter)",
     "場所": "Location",

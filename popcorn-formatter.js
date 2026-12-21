@@ -79,10 +79,18 @@
     const brackets = [];
     const levelOf = openBrackets => new Set(openBrackets.map(bracket => bracket.line)).size;
 
+    let commentBlock = null;
     let previousBlank = false;
 
     const formatted = rawLines.map((rawLine, lineIndex) => {
       const trimmed = rawLine.trim();
+      // `//:` の下の、字下げしたコメントの行は、`//:` の行からの字下げをそのまま保つ
+      if (commentBlock) {
+          const indentHere = rawLine.length - rawLine.trimStart().length;
+          if (!trimmed) { previousBlank = true; return ""; }
+          if (indentHere > commentBlock.base) return (commentBlock.out + rawLine.slice(commentBlock.base)).replace(/\s+$/, "");
+          commentBlock = null;
+      }
       if (!trimmed) {
         previousBlank = true;
         return "";
@@ -131,6 +139,7 @@
       }
       const level = openBlocks + levelOf(visibleBrackets);
       const line = " ".repeat(level * indentSize) + normalizePipelineSpacing(trimmed, code);
+      if (trimmed.startsWith("//:")) commentBlock = { base: rawIndent, out: " ".repeat(level * indentSize) };
 
       if (!isCommentOnly) {
         let opened;
@@ -196,7 +205,7 @@
 
   function nextLineIndent(line, unit = "    ") {
     const indent = /^[ \t]*/.exec(line)[0];
-    return opensBlockAtEnd(line) ? indent + unit : indent;
+    return opensBlockAtEnd(line) || /^\s*\/\/:/.test(line) ? indent + unit : indent;
   }
 
   function isBranchLine(line) {
@@ -226,7 +235,11 @@
   function findFunctionDefinitions(text) {
     const definitions = [];
     const lines = String(text).split(/\r?\n/);
+    let blockIndent = -1;
     lines.forEach((raw, lineNumber) => {
+      const indentHere = raw.length - raw.trimStart().length;
+      if (blockIndent >= 0 && (!raw.trim() || indentHere > blockIndent)) return;
+      blockIndent = /^\s*\/\/:/.test(raw) ? indentHere : -1;
       const code = maskNonCode(raw);
       const head = /^\s*/.exec(code)[0].length;
       let paramCode = "";
