@@ -222,6 +222,7 @@
     { id: "view.theme", label: "テーマを選ぶ", group: "設定", key: isMac ? "⌘K ⌘T" : "Ctrl+K Ctrl+T", run: () => pickTheme() },
     { id: "view.settings", label: "設定を開く", group: "設定", key: `${mod},`, run: () => openSettings() },
     { id: "view.keys", label: "キーボードショートカット", group: "設定", run: () => openKeys() },
+    { id: "view.secrets", label: "秘密の値（API キー）を管理", group: "設定", run: () => openSettings({ focusSecrets: true }) },
     { id: "run.run", label: "実行", group: "実行", key: `${mod}Enter`, run: () => app.run() },
     { id: "run.stop", label: "停止", group: "実行", key: "Esc", run: () => app.stop() },
     { id: "run.output", label: "出力を表示", group: "実行", run: () => app.showPanel("output") },
@@ -240,7 +241,7 @@
     view: () => [cmd("view.palette"), cmd("view.quickOpen"), SEP, cmd("view.explorer"), cmd("view.examples"), SEP, cmd("view.sidebar", { checked: !app.sidebarCollapsed }), cmd("view.panel", { checked: !app.panelCollapsed }), SEP, cmd("view.focus"), cmd("view.try"), SEP, cmd("view.zoomIn"), cmd("view.zoomOut")],
     run: () => [cmd("run.run", { disabled: app.running }), cmd("run.stop", { disabled: !app.running }), SEP, cmd("run.output"), cmd("run.problems")],
     help: () => [cmd("help.spec"), cmd("view.keys"), SEP, cmd("help.site"), cmd("help.github")],
-    settings: () => [cmd("view.palette"), cmd("view.settings"), cmd("view.keys"), SEP, cmd("view.theme"), cmd("view.zoomIn"), cmd("view.zoomOut")],
+    settings: () => [cmd("view.palette"), cmd("view.settings"), cmd("view.secrets"), cmd("view.keys"), SEP, cmd("view.theme"), cmd("view.zoomIn"), cmd("view.zoomOut")],
   };
 
   let menuEl = null;
@@ -614,7 +615,61 @@
     });
   }
 
-  function openSettings() {
+  function secretRows() {
+    const names = app.secrets.names();
+    if (!names.length) return `<p class="secret-empty">まだ何もない</p>`;
+    return names.map((name) => `<div class="set-row secret-row" data-secret="${esc(name)}"><code class="secret-name">${esc(name)}</code><span class="secret-value" aria-label="隠した値">••••••••</span><span class="secret-actions"><button type="button" class="dialog-btn" data-secret-show aria-pressed="false">表示</button><button type="button" class="dialog-btn" data-secret-copy>使い方をコピー</button><button type="button" class="dialog-btn danger-text" data-secret-remove>削除</button></span></div>`).join("");
+  }
+
+  function bindSecrets(el) {
+    const list = el.querySelector("#secretList");
+    const form = el.querySelector("#secretForm");
+    const nameInput = form.querySelector("[name=secretName]");
+    const valueInput = form.querySelector("[name=secretValue]");
+    const note = form.querySelector(".secret-error");
+    const redraw = () => { list.innerHTML = secretRows(); };
+    list.addEventListener("click", async (event) => {
+      const row = event.target.closest("[data-secret]");
+      if (!row) return;
+      const name = row.dataset.secret;
+      const value = row.querySelector(".secret-value");
+      if (event.target.closest("[data-secret-show]")) {
+        const button = event.target.closest("[data-secret-show]");
+        const shown = button.getAttribute("aria-pressed") === "true";
+        value.textContent = shown ? "••••••••" : app.secrets.get(name) ?? "";
+        value.classList.toggle("shown", !shown);
+        button.setAttribute("aria-pressed", String(!shown));
+        button.textContent = shown ? "表示" : "隠す";
+      } else if (event.target.closest("[data-secret-copy]")) {
+        // 値そのものではなく，読み出すコードをコピーする（貼り付けても漏れない）
+        try { await navigator.clipboard.writeText(`"${name}" >> Env >> ${name.toLowerCase()}.`); app.toast("読み出すコードをコピーしました"); } catch { app.toast(`"${name}" >> Env で読めます`); }
+      } else if (event.target.closest("[data-secret-remove]")) {
+        if (!(await confirmDialog({ message: `秘密の値 ${name} を削除しますか？`, detail: "このブラウザから消えます。元には戻せません。", okLabel: "削除" }))) return;
+        app.secrets.remove(name);
+        openSettings({ focusSecrets: true });
+      }
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = nameInput.value.trim();
+      const exists = app.secrets.get(name) !== null;
+      try {
+        app.secrets.set(name, valueInput.value);
+      } catch (error) {
+        note.textContent = error.message;
+        nameInput.focus();
+        return;
+      }
+      note.textContent = "";
+      nameInput.value = "";
+      valueInput.value = "";
+      redraw();
+      app.toast(exists ? `${name} を上書きしました` : `${name} をしまいました`);
+      nameInput.focus();
+    });
+  }
+
+  function openSettings({ focusSecrets = false } = {}) {
     const names = Object.keys(app.themes);
     const ed = app.editor?.();
     const size = ed ? Number(ed.getOption("fontSize")) : 14;
@@ -628,8 +683,21 @@
         <div class="set-row"><span>文字の大きさ</span><span class="stepper"><button type="button" class="dialog-btn" data-font="-1" aria-label="小さく">−</button><output id="setFontSize">${size}</output><button type="button" class="dialog-btn" data-font="1" aria-label="大きく">＋</button></span></div>
         <label class="set-row"><span>長い行を折り返す</span><input type="checkbox" class="set-toggle" data-pref="wrap"${prefs.wrap ? " checked" : ""}></label>
         <label class="set-row"><span>行番号を出す</span><input type="checkbox" class="set-toggle" data-pref="gutter"${prefs.gutter ? " checked" : ""}></label>
+      </section>
+      <section class="set-group secret-group" id="secretGroup">
+        <h3>秘密の値（API キーなど）</h3>
+        <p class="dialog-detail">コードには書かずに，ここにしまう。プログラムからは <code>"名前" &gt;&gt; Env</code> で読む。このブラウザの中だけに置き，共有リンク・ダウンロード・AI 先生には渡さない。出力に値が出たら •••••• に伏せる。<code>Ask</code> は <code>POPCORN_AI_URL</code>・<code>POPCORN_AI_KEY</code>・<code>POPCORN_AI_MODEL</code> を読む。</p>
+        <div id="secretList" class="secret-list">${secretRows()}</div>
+        <form id="secretForm" class="secret-form" autocomplete="off">
+          <input name="secretName" class="secret-input" placeholder="名前（例：OPENAI_API_KEY）" aria-label="名前" spellcheck="false" autocapitalize="characters" required>
+          <input name="secretValue" class="secret-input" type="password" placeholder="値" aria-label="値" autocomplete="new-password" required>
+          <button type="submit" class="dialog-btn primary">しまう</button>
+          <p class="secret-error" role="alert"></p>
+        </form>
       </section>`;
+    document.querySelector(".dialog-backdrop .dialog-close")?.click();
     const { el } = openDialog("設定", body, { wide: true });
+    bindSecrets(el);
     el.querySelectorAll("[data-theme-card]").forEach((card) => card.addEventListener("click", () => {
       app.setTheme(card.dataset.themeCard);
       el.querySelectorAll("[data-theme-card]").forEach((c) => c.setAttribute("aria-checked", String(c === card)));
@@ -639,7 +707,12 @@
       el.querySelector("#setFontSize").textContent = String(app.editor?.()?.getOption("fontSize") ?? "");
     }));
     el.querySelectorAll("[data-pref]").forEach((input) => input.addEventListener("change", () => setPref(input.dataset.pref, input.checked)));
-    el.querySelector("[aria-checked=\"true\"]")?.focus();
+    if (focusSecrets) {
+      el.querySelector("#secretGroup").scrollIntoView({ block: "start" });
+      el.querySelector("[name=secretName]").focus();
+    } else {
+      el.querySelector("[aria-checked=\"true\"]")?.focus();
+    }
   }
 
   function openKeys() {

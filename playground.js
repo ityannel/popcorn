@@ -22,7 +22,10 @@
     sidebarWidth: "popcorn.playground.sidebarWidth.v1",
     resultHeight: "popcorn.playground.panelHeight.v1",
     mobileResultHeight: "popcorn.playground.mobileResultHeight.v1",
+    // 秘密の値（API キーなど）。ファイルとは別にしまうので，共有リンク・ダウンロード・ZIP には入らない。
+    secrets: "popcorn.playground.secrets.v1",
   };
+  const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
   const FALLBACK_SOURCE = `[1, 2, 3, 4] >> Map as value:
     value * 2.
 >> doubled.
@@ -978,6 +981,42 @@ doubled >> Display.`;
     document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
   }
 
+  function loadSecrets() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(STORAGE.secrets) || "{}");
+      if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {};
+      return Object.fromEntries(
+        Object.entries(stored).filter(([name, value]) => SECRET_NAME.test(name) && typeof value === "string"),
+      );
+    } catch {
+      return {};
+    }
+  }
+
+  function saveSecrets(secrets) {
+    if (Object.keys(secrets).length) localStorage.setItem(STORAGE.secrets, JSON.stringify(secrets));
+    else localStorage.removeItem(STORAGE.secrets);
+  }
+
+  function setSecret(name, value) {
+    const key = String(name || "").trim();
+    if (!SECRET_NAME.test(key)) throw new Error("名前は英字・数字・_ だけで，数字から始めない");
+    const secrets = loadSecrets();
+    secrets[key] = String(value ?? "");
+    saveSecrets(secrets);
+  }
+
+  function removeSecret(name) {
+    const secrets = loadSecrets();
+    delete secrets[name];
+    saveSecrets(secrets);
+  }
+
+  // コードに秘密の値がそのまま書かれていたら，共有やコピーで漏れる前に知らせる
+  function secretWrittenInSource(source) {
+    return Object.entries(loadSecrets()).find(([, value]) => value.length >= 6 && source.includes(value))?.[0] ?? null;
+  }
+
   function startRun() {
     if (!runtimeReady || running) return;
     if (viewerActive) { showToast(activeFile === SPEC_FILE ? "仕様書は、実行できません" : "画像やバイナリのファイルは、実行できません"); return; }
@@ -1003,9 +1042,12 @@ doubled >> Display.`;
     const source = getSource();
     const runFiles = { ...files };
     if (editorOwnsFile()) runFiles[activeFile] = source;
+    const leaked = secretWrittenInSource(source);
+    if (leaked) showToast(`秘密の値 ${leaked} がコードに書かれています。"${leaked}" >> Env で読もう`);
     worker.postMessage({
       type: "run",
       source,
+      secrets: loadSecrets(),
       path: files[activeFile] !== undefined ? activeFile : null,
       files: runFiles,
       lessonId:
@@ -3966,6 +4008,12 @@ doubled >> Display.`;
     save: () => { clearTimeout(saveTimer); persistFiles(); setDirty(false); elements.saveStatus.textContent = "保存しました"; showToast(`${baseOf(activeFile)} を保存しました`); },
     downloadSource,
     toast: showToast,
+    secrets: {
+      names: () => Object.keys(loadSecrets()).sort(),
+      get: (name) => loadSecrets()[name] ?? null,
+      set: setSecret,
+      remove: removeSecret,
+    },
   };
 
   applyTheme(localStorage.getItem(STORAGE.theme) || "popcorn", false);

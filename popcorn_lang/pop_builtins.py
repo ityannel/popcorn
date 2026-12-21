@@ -8,6 +8,7 @@ import random
 import re
 import sys
 import time
+from typing import Optional
 import urllib.error
 import urllib.request
 
@@ -797,11 +798,43 @@ def _validate_headers(headers) -> dict[str, str]:
     return dict(headers)
 
 
+def in_browser() -> bool:
+    """Playground（Pyodide）で動いているか。そこでは urllib が通信できないので，ブラウザの fetch を使う。"""
+    return "pyodide" in sys.modules
+
+
+async def browser_http(method: str, url: str, headers: dict, body, name: str):
+    """ブラウザの fetch で送り，(status, headers, body) を返す。通信できないときは NetworkError。"""
+    from pyodide.http import pyfetch
+
+    options = {"method": method.upper(), "headers": dict(headers)}
+    if isinstance(body, str) and body != "" and method.upper() not in ("GET", "HEAD"):
+        options["body"] = body
+    try:
+        response = await pyfetch(url, **options)
+        text = await response.string()
+    except Exception as exc:
+        raise PopCornError(
+            "NetworkError",
+            f"{name} could not reach '{url}' from the browser (the site may not allow requests from web pages): {exc}",
+        )
+    return int(response.status), dict(response.headers), text
+
+
+async def _browser_body(method, url, headers, body, name):
+    status, _, text = await browser_http(method, url, headers, body, name)
+    if status >= 400:
+        raise PopCornError("NetworkError", f"{name} failed: HTTP Error {status}: {text.strip()[:200]}")
+    return text
+
+
 def builtin_Fetch(current, env, evaluator):
     if not isinstance(current, str):
         _type_error("Fetch requires a URL Str")
     if not (current.startswith("http://") or current.startswith("https://")):
         raise PopCornError("NetworkError", f"Fetch requires an http:// or https:// URL: '{current}'")
+    if in_browser():
+        return _browser_body("GET", current, {}, None, "Fetch")
     try:
         req = urllib.request.Request(current, headers={"User-Agent": "PopCorn/1"})
         with urllib.request.urlopen(req) as response:
@@ -824,6 +857,8 @@ def builtin_PostFetch(current, env, evaluator):
             _type_error("PostFetch body must be Str")
         if not (url.startswith("http://") or url.startswith("https://")):
             raise PopCornError("NetworkError", f"PostFetch requires an http:// or https:// URL: '{url}'")
+        if in_browser():
+            return _browser_body("POST", url, headers, body, "PostFetch")
         try:
             req = urllib.request.Request(
                 url,
@@ -853,6 +888,8 @@ def builtin_HttpRequest(current, env, evaluator):
             _type_error("HttpRequest body must be Str or Null")
         if not (url.startswith("http://") or url.startswith("https://")):
             raise PopCornError("NetworkError", f"HttpRequest requires an http:// or https:// URL: '{url}'")
+        if in_browser():
+            return _browser_request(method, url, hdrs, body)
         data = body.encode("utf-8") if isinstance(body, str) and body != "" else None
         req = urllib.request.Request(url, data=data, headers=hdrs, method=method.upper())
         try:
@@ -873,6 +910,11 @@ def builtin_HttpRequest(current, env, evaluator):
         except Exception as exc:
             raise PopCornError("NetworkError", f"HttpRequest failed: {exc}")
     _type_error("HttpRequest requires (method, url, headers, body)")
+
+
+async def _browser_request(method, url, headers, body):
+    status, resp_headers, text = await browser_http(method, url, headers, body, "HttpRequest")
+    return {"status": float(status), "headers": resp_headers, "body": text}
 
 
 BUILTIN_REGISTRY["HttpRequest"] = builtin_HttpRequest
@@ -1061,12 +1103,25 @@ def builtin_GetPath(current, env, evaluator):
     _type_error("GetPath requires (target, path) or (target, path, default)")
 
 
+# ブラウザの Playground には環境変数がない。代わりに，設定の「秘密の値」を実行のたびにここへ入れる。
+# CLI では None のままで，ふつうの環境変数を読む。
+BROWSER_ENV: Optional[dict] = None
+
+
+def env_value(name: str) -> Optional[str]:
+    """環境変数（Playground では秘密の値）を読む。なければ None。"""
+    if BROWSER_ENV is not None:
+        value = BROWSER_ENV.get(name)
+        return value if isinstance(value, str) else None
+    if sys.platform == "emscripten":
+        return None
+    return os.environ.get(name)
+
+
 def builtin_Env(current, env, evaluator):
     if not isinstance(current, str):
         _type_error("Env requires Str (the variable name)")
-    if sys.platform == "emscripten":  # ブラウザの Playground には、環境変数がない
-        return None
-    return os.environ.get(current)
+    return env_value(current)
 
 
 def builtin_Args(current, env, evaluator):

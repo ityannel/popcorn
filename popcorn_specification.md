@@ -371,7 +371,7 @@ Null  Bool  Num  Str  List  Dict  Tuple
 | 入出力 | `ReadFile` | ファイルパスを表す `Str` | ローカルファイルの中身を UTF-8 の `Str` で返します。失敗時は `IOError`。外部効果あり。 |
 | 入出力 | `WriteFile` | `(content, path)` | 内容をファイルへ書き込み、`content` をそのまま返します。失敗時は `IOError`。外部効果あり。 |
 | 入出力 | `Fetch` | URL を表す `Str` | HTTP GET の応答本文を `Str` で返します。通信失敗や 4xx/5xx は `NetworkError`。外部効果あり。 |
-| 入出力 | `Env` | 環境変数の名前（`Str`） | その値の `Str` を返します。設定されていなければ `null`。ブラウザの Playground には環境変数がないので、いつも `null` です。外部効果あり。 |
+| 入出力 | `Env` | 環境変数の名前（`Str`） | その値の `Str` を返します。設定されていなければ `null`。ブラウザの Playground には環境変数がないので、代わりに設定の「秘密の値」を読みます（PC の環境変数は見えません）。外部効果あり。 |
 | 入出力 | `Args` | 入力は使いません | コマンドラインで、ファイル名のあとに書いた引数の `Str` の `List` を返します（`popcorn script.pop a b` なら `["a", "b"]`）。Playground では、いつも `[]` です。外部効果あり。 |
 | 入出力 | `PostFetch` | `(body, url)` または `(body, url, headers)` | HTTP POST を送り、応答本文を `Str` で返します。`headers` を省くと `{}` になります。通信失敗や 4xx/5xx は `NetworkError`。外部効果あり。 |
 | 入出力 | `HttpRequest` | `(method, url, headers, body)` | 任意の HTTP リクエストを送り、`{"status": Num, "headers": Dict, "body": Str}` を返します。通信できないときだけ `NetworkError`。外部効果あり。 |
@@ -417,7 +417,22 @@ Null  Bool  Num  Str  List  Dict  Tuple
 ("果物を 3 つ、JSON の配列で", {"system": "短く答える"}) >> AskJson >> Display.
 ```
 
-ブラウザの Playground では、まだ使えません（環境変数と鍵の置き場所がないため）。`popcorn script.pop` で動かすときに使えます。
+ブラウザの Playground では、環境変数の代わりに、設定の「秘密の値」に同じ名前で入れます。送り先が Web ページからの呼び出しを許していないと、`NetworkError` です（`anthropic` の形には、ブラウザから直接呼ぶための印を付けて送ります）。
+
+### 秘密の値（Playground）
+
+API キーのような秘密は、コードに書かずに、Playground の設定（歯車 →「秘密の値（API キー）を管理」）にしまいます。プログラムからは `Env` で、名前を指定して読みます。
+
+```popcorn
+"OPENAI_API_KEY" >> Env >> key.
+("GET", "https://api.example.com/me", {"Authorization": "Bearer {key}"}, null) >> HttpRequest >> Get("body") >> Display.
+```
+
+* 名前は英字・数字・`_` で、数字から始めません。
+* 値は、そのブラウザの中だけに置きます。ファイルとは別にしまうので、共有リンク・ダウンロード・AI 先生には渡りません。
+* 実行の出力・結果・エラーに値そのものが出たら、画面に届く前に `••••••` に伏せます（4 文字以上の値）。
+* コードの中に値がそのまま書かれていると、実行のときに知らせます。
+* `Fetch`・`PostFetch`・`HttpRequest` は、Playground ではブラウザの通信で送ります。相手のサイトが Web ページからの呼び出し（CORS）を許していないと、`NetworkError` です。
 
 ## 4. パイプライン、束縛、パイプ追加引数
 
