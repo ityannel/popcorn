@@ -210,7 +210,7 @@ const STANDARD_FUNCTIONS = Object.freeze({
     UrlDecode: { description: "% 記号の書き方を、もとの文字に戻した Str を返します。例：\"a%20b%26c\" >> UrlDecode は \"a b&c\"。", output: "文字列" },
     EscapeHtml: { description: "< > & \" ' を、HTML の中で安全な書き方に替えた Str を返します。例：\"<b>&</b>\" >> EscapeHtml は \"&lt;b&gt;&amp;&lt;/b&gt;\"。", output: "文字列" },
     Sha256: { description: "UTF-8 にして SHA-256 を取った、16 進の Str（64 文字）を返します。例：\"abc\" >> Sha256 は \"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"。", output: "文字列" },
-    Uuid: { description: "ランダムな UUID（xxxxxxxx-xxxx-… の Str）を返します。外部効果あり（毎回ちがう）。例：null >> Uuid >> Length は 36。", output: "文字列" },
+    Uuid: { description: "ランダムな UUID（xxxxxxxx-xxxx-… の Str）を返します。外部効果あり（毎回ちがう）。例：Uuid >> Length は 36。", output: "文字列" },
     Capture: { description: "最初に合った部分の、かっこ ( ) の中身を Str の List で返します。かっこがなければ合った部分全体の 1 つ。合わなければ null。例：\"2026-11-27\" >> Capture(\"(\\\\d+)-(\\\\d+)-(\\\\d+)\") は [\"2026\", \"11\", \"27\"]。", output: "配列" },
     CaptureAll: { description: "合った部分すべてについて、かっこ ( ) の中身の List を並べた List を返します。例：\"a=1, b=2\" >> CaptureAll(\"(\\\\w)=(\\\\d)\") は [[\"a\", \"1\"], [\"b\", \"2\"]]。", output: "配列" },
     Log2: { description: "2 を底とする対数の Num を返します。0 以下は RuntimeError。例：8 >> Log2 は 3。", output: "数値" },
