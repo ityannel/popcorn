@@ -224,6 +224,7 @@
     { id: "view.keys", label: "キーボードショートカット", group: "設定", run: () => openKeys() },
     { id: "run.run", label: "実行", group: "実行", key: `${mod}Enter`, run: () => app.run() },
     { id: "run.stop", label: "停止", group: "実行", key: "Esc", run: () => app.stop() },
+    { id: "run.terminal", label: "ターミナルを表示", group: "実行", key: isMac ? "⇧⌘`" : "Ctrl+Shift+`", run: () => app.openTerminal() },
     { id: "run.output", label: "出力を表示", group: "実行", run: () => app.showPanel("output") },
     { id: "run.problems", label: "問題を表示", group: "実行", key: isMac ? "⇧⌘M" : "Ctrl+Shift+M", run: () => app.showPanel("diagnostics") },
     { id: "help.spec", label: "仕様書を開く", group: "ヘルプ", run: () => app.openFile(app.specFile) },
@@ -661,6 +662,7 @@
       if (primary && !event.shiftKey && !event.altKey && k === "p") { stop(); openQuick(""); return; }
       if (primary && !event.shiftKey && k === "k") { stop(); chord = true; setTimeout(() => { chord = false; }, 1500); return; }
       if (primary && !event.shiftKey && k === "b") { stop(); app.setSidebarCollapsed(!app.sidebarCollapsed); return; }
+      if (primary && event.shiftKey && event.code === "Backquote") { stop(); app.openTerminal(); return; }
       if (primary && !event.shiftKey && (k === "j" || event.code === "Backquote")) { stop(); app.setPanelCollapsed(!app.panelCollapsed); return; }
       if (primary && event.shiftKey && k === "e") { stop(); app.switchSidePanel("explorer"); return; }
       if (primary && event.shiftKey && k === "m") { stop(); app.showPanel("diagnostics"); return; }

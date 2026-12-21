@@ -1193,6 +1193,40 @@ body.lesson-open .workspace {
 .muted { color: var(--muted); }
 .count { display: inline-grid; min-width: 16px; place-items: center; margin-left: 3px; padding: 1px 4px; border-radius: 999px; background: var(--panel-2); font-size: 9px; }
 
+/* ターミナル（コマンドライン）。ログのすぐ下に入力の行を置く */
+.terminal-panel { cursor: text; white-space: normal; }
+.terminal-log { margin: 0; font: inherit; white-space: pre-wrap; word-break: break-word; }
+.terminal-log:empty { display: none; }
+.terminal-log > span { display: block; min-height: 1.65em; }
+.terminal-log .term-command { color: #8fb8ff; font-weight: 700; }
+.terminal-log .term-error { color: var(--danger); }
+.terminal-log .term-note { color: var(--muted); }
+.command-line {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 7px;
+}
+.command-line label {
+  color: var(--accent-2);
+  font-weight: 800;
+  white-space: pre;
+}
+.command-line input {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  caret-color: var(--accent-2);
+}
+#commandInput:focus-visible { outline: none; }
+.command-line input::placeholder { color: var(--muted); opacity: .7; }
+.command-line input:disabled { opacity: .5; }
+[data-theme="light"] .terminal-log .term-command { color: var(--accent); }
+
 .terminal-input {
   position: absolute;
   z-index: 3;

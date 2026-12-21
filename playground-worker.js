@@ -15,6 +15,7 @@ const SOURCE_FILES = [
   "pop_stdlib.py",
   "pop_ai.py",
   "cli.py",
+  "playground_cli.py",
   "migrate.py",
   "modules.py",
   "testing.py",
@@ -174,6 +175,55 @@ json.dumps(__payload, ensure_ascii=False, default=str)
   self.postMessage({ type: "result", ...JSON.parse(payload) });
 }
 
+function streamOutput(runtime) {
+  runtime.setStdout({
+    batched: (text) => self.postMessage({ type: "stream", channel: "stdout", text }),
+  });
+  runtime.setStderr({
+    batched: (text) => self.postMessage({ type: "stream", channel: "stderr", text }),
+  });
+}
+
+// コマンドライン（popcorn に続く引数）。CLI の popcorn コマンドと同じ使い方
+async function runCommand(argv, files) {
+  const runtime = await boot();
+  streamOutput(runtime);
+  runtime.globals.set("__popcorn_argv", JSON.stringify(argv));
+  runtime.globals.set("__popcorn_files", JSON.stringify(files ?? {}));
+  const payload = await runtime.runPythonAsync(`
+import json
+import time
+from popcorn_lang.playground_cli import PlaygroundRepl, run_command
+
+__started = time.perf_counter()
+__payload = await run_command(json.loads(__popcorn_argv), json.loads(__popcorn_files))
+if __payload.get("repl"):
+    __popcorn_repl = PlaygroundRepl()
+__payload["elapsedMs"] = round((time.perf_counter() - __started) * 1000, 2)
+json.dumps(__payload, ensure_ascii=False, default=str)
+`);
+  self.postMessage({ type: "command-result", ...JSON.parse(payload) });
+}
+
+async function runReplLine(line, files) {
+  const runtime = await boot();
+  streamOutput(runtime);
+  runtime.globals.set("__popcorn_line", line);
+  runtime.globals.set("__popcorn_files", JSON.stringify(files ?? {}));
+  const payload = await runtime.runPythonAsync(`
+import json
+from popcorn_lang.playground_cli import PlaygroundRepl
+
+if "__popcorn_repl" not in globals():
+    __popcorn_repl = PlaygroundRepl()
+__payload = await __popcorn_repl.feed_line(__popcorn_line, json.loads(__popcorn_files))
+if __payload.get("quit"):
+    del __popcorn_repl
+json.dumps(__payload, ensure_ascii=False)
+`);
+  self.postMessage({ type: "repl-result", ...JSON.parse(payload) });
+}
+
 async function analyzeProgram(source, requestId) {
   const runtime = await boot();
   runtime.globals.set("__popcorn_source", source);
@@ -294,6 +344,21 @@ self.addEventListener("message", (event) => {
         error: `PlaygroundError: ${error instanceof Error ? error.message : String(error)}`,
         elapsedMs: 0,
         ast: null,
+      });
+    });
+    return;
+  }
+
+  if (message.type === "command" || message.type === "repl-line") {
+    const files = message.files && typeof message.files === "object" ? message.files : {};
+    const task = message.type === "command"
+      ? runCommand(Array.isArray(message.argv) ? message.argv.map(String) : [], files)
+      : runReplLine(String(message.line ?? ""), files);
+    task.catch((error) => {
+      self.postMessage({
+        type: message.type === "command" ? "command-result" : "repl-result",
+        code: 1,
+        error: `PlaygroundError: ${error instanceof Error ? error.message : String(error)}`,
       });
     });
     return;

@@ -372,7 +372,7 @@ Null  Bool  Num  Str  List  Dict  Tuple
 | 入出力 | `WriteFile` | `(content, path)` | 内容をファイルへ書き込み、`content` をそのまま返します。失敗時は `IOError`。外部効果あり。 |
 | 入出力 | `Fetch` | URL を表す `Str` | HTTP GET の応答本文を `Str` で返します。通信失敗や 4xx/5xx は `NetworkError`。外部効果あり。 |
 | 入出力 | `Env` | 環境変数の名前（`Str`） | その値の `Str` を返します。設定されていなければ `null`。ブラウザの Playground には環境変数がないので、いつも `null` です。外部効果あり。 |
-| 入出力 | `Args` | 入力は使いません | コマンドラインで、ファイル名のあとに書いた引数の `Str` の `List` を返します（`popcorn script.pop a b` なら `["a", "b"]`）。Playground では、いつも `[]` です。外部効果あり。 |
+| 入出力 | `Args` | 入力は使いません | コマンドラインで、ファイル名のあとに書いた引数の `Str` の `List` を返します（`popcorn script.pop a b` なら `["a", "b"]`）。Playground でも、ターミナルで `popcorn main.pop a b` と打てば同じです（実行ボタンで動かしたときは `[]`）。外部効果あり。 |
 | 入出力 | `PostFetch` | `(body, url)` または `(body, url, headers)` | HTTP POST を送り、応答本文を `Str` で返します。`headers` を省くと `{}` になります。通信失敗や 4xx/5xx は `NetworkError`。外部効果あり。 |
 | 入出力 | `HttpRequest` | `(method, url, headers, body)` | 任意の HTTP リクエストを送り、`{"status": Num, "headers": Dict, "body": Str}` を返します。通信できないときだけ `NetworkError`。外部効果あり。 |
 | 制御 | `Return` | 任意の値 | いちばん内側の `pop` 関数を終わらせ、入力値を関数の結果にします。関数外では `RuntimeError`。 |
