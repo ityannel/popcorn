@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en" data-theme="popcorn">
+<head>
+  <meta charset="utf-8">
+  <script>
+    if (
+      window.location.hostname === "ityannel.github.io"
+      && window.location.pathname.startsWith("/popcorn")
+    ) {
+      const destination = new URL("https://popcorn.itya.site/en/playground/");
+      destination.search = window.location.search;
+      destination.hash = window.location.hash;
+      window.location.replace(destination.href);
+    }
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="The official PopCorn Playground: try PopCorn in your browser">
+  <meta name="theme-color" content="#fff6e3">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PopCorn">
+  <meta property="og:title" content="PopCorn Playground">
+  <meta property="og:description" content="A small, readable language that pops. Try it right in your browser.">
+  <meta property="og:url" content="https://popcorn.itya.site/en/playground/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://popcorn.itya.site/popcorn-ogp.png?v=3">
+  <meta property="og:image:width" content="2508">
+  <meta property="og:image:height" content="1620">
+  <meta property="og:image:alt" content="PopCorn 1">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PopCorn Playground">
+  <meta name="twitter:description" content="A small, readable language that pops. Try it right in your browser.">
+  <meta name="twitter:image" content="https://popcorn.itya.site/popcorn-ogp.png?v=3">
+  <meta name="twitter:image:alt" content="PopCorn 1">
+  <title>PopCorn Playground</title>
+  <link rel="alternate" hreflang="ja" href="https://popcorn.itya.site/playground/">
+  <link rel="alternate" hreflang="en" href="https://popcorn.itya.site/en/playground/">
+  <link rel="canonical" href="https://popcorn.itya.site/en/playground/">
+  <link rel="icon" type="image/png" href="../../favicon.png">
+  <link rel="apple-touch-icon" href="../../favicon.png">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=LINE+Seed+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Kosugi&family=Kosugi+Maru&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../playground.css">
+  <link rel="stylesheet" href="../../popcorn-visual.css">
+  <link rel="stylesheet" href="../../itya-theme.css">
+  <link rel="stylesheet" href="../../playground-shell.css">
+  <script>try { var t = localStorage.getItem("popcorn.playground.theme.v2"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  
+  <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+  <script defer src="/_vercel/insights/script.js"></script>
+  
+  <script>if (/(^|\.)itya\.site$/.test(location.hostname)) { var s = document.createElement("script"); s.src = "https://itya.site/t.js"; s.defer = true; document.head.appendChild(s); }</script>
+</head>
+<body>
+  <a class="skip-link" href="#editor">Skip to the editor</a>
+  <div id="appStatus" class="sr-only" role="status" aria-live="polite"></div>
+
+  <header class="app-header titlebar">
+    <a class="brand" href="../../" title="To the PopCorn site">
+      <img class="brand-logo" src="../../lp/img/popcorn-logo.webp" width="136" height="27" alt="PopCorn">
+    </a>
+    <h1 class="sr-only">PopCorn Playground</h1>
+    <nav id="menubar" class="menubar" aria-label="Menu">
+      <button type="button" class="menubar-item" data-menu="file" aria-haspopup="menu" aria-expanded="false">File</button>
+      <button type="button" class="menubar-item" data-menu="edit" aria-haspopup="menu" aria-expanded="false">Edit</button>
+      <button type="button" class="menubar-item" data-menu="view" aria-haspopup="menu" aria-expanded="false">View</button>
+      <button type="button" class="menubar-item" data-menu="run" aria-haspopup="menu" aria-expanded="false">Run</button>
+      <button type="button" class="menubar-item" data-menu="help" aria-haspopup="menu" aria-expanded="false">Help</button>
+    </nav>
+    <button id="commandCenter" class="command-center" type="button" aria-label="Search files and commands">
+      <span class="px" data-px="search" aria-hidden="true"></span>
+      <span class="command-center-label"><span class="pg">Playground</span></span>
+    </button>
+    <div class="titlebar-actions">
+      <button id="toggleSidebarButton" class="title-icon" type="button" aria-pressed="true" title="Sidebar (Ctrl+B)" aria-label="Toggle the sidebar"><span class="px" data-px="layout-side" aria-hidden="true"></span></button>
+      <button id="togglePanelButton" class="title-icon" type="button" aria-pressed="true" title="Panel (Ctrl+J)" aria-label="Toggle the panel"><span class="px" data-px="layout-panel" aria-hidden="true"></span></button>
+    </div>
+    <span id="runtimeStatus" class="sr-only">PopCorn 1 Playground</span>
+  </header>
+
+  <main class="workspace">
+    <nav class="activitybar side-tabs" role="tablist" aria-label="Tools" aria-orientation="vertical">
+      <button id="explorerTab" class="side-tab act-btn active" role="tab" aria-selected="true" aria-controls="explorerPanel" tabindex="0" data-tip="Explorer (Ctrl+Shift+E)" aria-label="Explorer"><span class="px" data-px="files" aria-hidden="true"></span></button>
+      <button id="examplesTab" class="side-tab act-btn" role="tab" aria-selected="false" aria-controls="examplesPanel" tabindex="-1" data-tip="Samples" aria-label="Samples"><span class="px" data-px="kernel" aria-hidden="true"></span></button>
+      <button id="lessonTab" hidden class="side-tab act-btn lesson-tab" role="tab" aria-selected="false" aria-controls="lessonPanel" tabindex="-1" data-tip="Robot" aria-label="Robot"><span class="px" data-px="robot" aria-hidden="true"></span><span id="lessonTabProgress" class="count act-badge">0/0</span></button>
+      <span class="act-spacer" aria-hidden="true"></span>
+      <a class="act-btn" href="../../" data-tip="The PopCorn site" aria-label="The PopCorn site"><span class="px" data-px="home" aria-hidden="true"></span></a>
+      <button id="settingsButton" class="act-btn" type="button" aria-haspopup="menu" aria-expanded="false" data-tip="Settings" aria-label="Settings"><span class="px" data-px="gear" aria-hidden="true"></span></button>
+    </nav>
+
+    <aside class="sidebar" aria-label="Lessons, samples and reference">
+      <div class="sidebar-title">
+        <span id="sidebarTitle">Explorer</span>
+      </div>
+      <section id="explorerPanel" class="side-panel explorer" role="tabpanel" aria-labelledby="explorerTab">
+        <div class="explorer-head">
+          <button id="explorerSection" class="explorer-section" type="button" aria-expanded="true"><span class="ci" data-icon="chevron-down" aria-hidden="true"></span><span class="pg">Playground</span></button>
+          <div class="explorer-actions">
+            <button id="newFileButton" class="vs-icon" type="button" title="New File" aria-label="New File"><span class="ci" data-icon="new-file" aria-hidden="true"></span></button>
+            <button id="newFolderButton" class="vs-icon" type="button" title="New Folder" aria-label="New Folder"><span class="ci" data-icon="new-folder" aria-hidden="true"></span></button>
+            <button id="uploadFileButton" class="vs-icon" type="button" title="Upload" aria-label="Upload"><span class="ci" data-icon="cloud-upload" aria-hidden="true"></span></button>
+            <button id="downloadFileButton" class="vs-icon" type="button" title="Download" aria-label="Download"><span class="ci" data-icon="cloud-download" aria-hidden="true"></span></button>
+            <button id="collapseAllButton" class="vs-icon" type="button" title="Collapse All Folders" aria-label="Collapse All Folders"><span class="ci" data-icon="collapse-all" aria-hidden="true"></span></button>
+            <button id="renameButton" class="vs-icon" type="button" title="Rename (F2)" aria-label="Rename" hidden><span class="ci" data-icon="edit" aria-hidden="true"></span></button>
+            <button id="deleteButton" class="vs-icon" type="button" title="Delete (Delete)" aria-label="Delete" hidden><span class="ci" data-icon="trash" aria-hidden="true"></span></button>
+          </div>
+        </div>
+        <input id="uploadInput" class="sr-only" type="file" multiple accept=".pop,.popcorn,.txt,.md,text/plain,image/*">
+        <ul id="fileList" class="file-list" role="tree" aria-label="File"></ul>
+      </section>
+      <section id="examplesPanel" class="side-panel" role="tabpanel" aria-labelledby="examplesTab" hidden>
+        <label class="search-box">
+          <span class="sr-only">Search the examples</span>
+          <input id="exampleSearch" type="search" placeholder="Search">
+        </label>
+        <div id="exampleList" class="card-list" aria-live="polite">
+          <p class="muted">Loading…</p>
+        </div>
+      </section>
+
+      <section id="lessonPanel" hidden class="side-panel lesson-panel" role="tabpanel" aria-labelledby="lessonTab" hidden>
+        <div class="tutor-header">
+          <div id="robotAvatar" class="robot-avatar" role="img" aria-label="ロボット君">
+            <span class="robot-antenna"></span>
+            <span class="robot-eye left"></span>
+            <span class="robot-eye right"></span>
+            <span class="robot-mouth"></span>
+          </div>
+          <div>
+            <strong>ロボット君</strong>
+            <span id="tutorStatus" class="tutor-online"><i></i> Gemini先生</span>
+          </div>
+          <button id="resetLessonButton" class="tutor-reset" type="button" aria-label="進捗とAI設定をリセット">↻ 全リセット</button>
+        </div>
+
+        <section id="tutorWelcome" class="tutor-welcome" aria-labelledby="tutorWelcomeTitle">
+          <span class="welcome-spark spark-one" aria-hidden="true">✦</span>
+          <span class="welcome-spark spark-two" aria-hidden="true">●</span>
+          <div id="welcomeIntro" class="welcome-intro">
+            <h2 id="tutorWelcomeTitle">いっしょに<br>PopCornしよう。</h2>
+            <p>コードを書いて、動かして、困ったらすぐ聞けるよ。</p>
+            <button id="welcomeTutorButton" type="button">
+              ロボット君と始める <span class="ci" data-icon="arrow-right" aria-hidden="true"></span>
+            </button>
+            <small>次からは、すぐレッスンを開きます</small>
+          </div>
+
+          <form id="tutorProfileForm" class="tutor-profile" hidden>
+            <h2>あなたに合う<br>問題をつくるね。</h2>
+            <fieldset>
+              <legend>プログラミングはどのくらい？</legend>
+              <div class="level-options">
+                <label><input type="radio" name="tutorLevel" value="はじめて" checked><span>はじめて</span></label>
+                <label><input type="radio" name="tutorLevel" value="少し書ける"><span>少し書ける</span></label>
+                <label><input type="radio" name="tutorLevel" value="慣れている"><span>慣れている</span></label>
+              </div>
+            </fieldset>
+            <label class="profile-goal" for="tutorGoal">
+              <span>何を作ってみたい？</span>
+              <input id="tutorGoal" type="text" maxlength="80" placeholder="ゲーム、占い、データ整理…" required>
+            </label>
+            <details class="profile-optional">
+              <summary>もう少し教える <span>任意</span></summary>
+              <p>問題の題材や説明を、よりあなたに合わせるために使います。</p>
+              <div class="profile-optional-grid">
+                <label for="tutorAge">
+                  <span>年齢</span>
+                  <select id="tutorAge">
+                    <option value="">回答しない</option>
+                    <option value="12歳以下">12歳以下</option>
+                    <option value="13〜18歳">13〜18歳</option>
+                    <option value="19〜24歳">19〜24歳</option>
+                    <option value="25〜34歳">25〜34歳</option>
+                    <option value="35〜49歳">35〜49歳</option>
+                    <option value="50歳以上">50歳以上</option>
+                  </select>
+                </label>
+                <label for="tutorGender">
+                  <span>性別</span>
+                  <select id="tutorGender">
+                    <option value="">回答しない</option>
+                    <option value="女性">女性</option>
+                    <option value="男性">男性</option>
+                    <option value="ノンバイナリー">ノンバイナリー</option>
+                    <option value="その他">その他</option>
+                  </select>
+                </label>
+                <label for="tutorLocation">
+                  <span>場所</span>
+                  <select id="tutorLocation">
+                    <option value="">回答しない</option>
+                    <option value="北海道">北海道</option>
+                    <option value="東北">東北</option>
+                    <option value="関東">関東</option>
+                    <option value="中部">中部</option>
+                    <option value="近畿">近畿</option>
+                    <option value="中国">中国</option>
+                    <option value="四国">四国</option>
+                    <option value="九州・沖縄">九州・沖縄</option>
+                    <option value="日本以外">日本以外</option>
+                  </select>
+                </label>
+                <label for="tutorOccupation">
+                  <span>職業</span>
+                  <select id="tutorOccupation">
+                    <option value="">回答しない</option>
+                    <option value="小学生">小学生</option>
+                    <option value="中学生">中学生</option>
+                    <option value="高校生">高校生</option>
+                    <option value="大学生・専門学生">大学生・専門学生</option>
+                    <option value="会社員">会社員</option>
+                    <option value="自営業・フリーランス">自営業・フリーランス</option>
+                    <option value="教育関係">教育関係</option>
+                    <option value="その他">その他</option>
+                  </select>
+                </label>
+              </div>
+            </details>
+            <button type="submit">
+              わたし向けに始める <span class="ci" data-icon="arrow-right" aria-hidden="true"></span>
+            </button>
+          </form>
+        </section>
+
+        <div id="tutorSession" class="tutor-session" hidden>
+          <div id="lessonTuning" class="lesson-tuning" role="status" hidden>
+            <div class="lesson-tuning-icon" aria-hidden="true">
+              <i></i><i></i><i></i>
+            </div>
+            <strong>あなた向けの問題を準備中</strong>
+            <p>題名・説明・コードをまとめて切り替えます。</p>
+          </div>
+          <div class="lesson-progress" aria-label="レッスン進捗">
+            <div class="lesson-progress-label">
+              <span>進捗</span>
+              <strong id="lessonProgressText">0 / 0</strong>
+            </div>
+            <div class="progress-track" role="progressbar" aria-label="レッスン進捗" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0">
+              <span id="lessonProgressBar"></span>
+            </div>
+          </div>
+
+          <div class="lesson-picker">
+            <button id="previousLessonButton" class="lesson-arrow" type="button" aria-label="前のレッスン">←</button>
+            <button id="lessonTitleButton" class="lesson-title-button" type="button">
+              <span id="lessonBadge">—</span>
+              <strong id="lessonTitle">準備中…</strong>
+            </button>
+            <button id="nextLessonButton" class="lesson-arrow" type="button" aria-label="次のレッスン">→</button>
+          </div>
+
+          <div class="lesson-goal"><span class="ci" data-icon="target" aria-hidden="true"></span><span id="lessonGoal">読み込み中…</span></div>
+
+          <div id="lessonChat" class="lesson-chat" aria-live="polite" aria-label="ロボット君との会話"></div>
+          <div id="tutorThinking" class="tutor-thinking" role="status" hidden>
+            <span class="thinking-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>考え中</span>
+          </div>
+
+          <div class="lesson-actions">
+            <button id="checkLessonButton" class="button lesson-check" type="button" disabled><span class="ci" data-icon="check" aria-hidden="true"></span> 答え合わせ</button>
+            <button id="hintButton" class="button" type="button" disabled aria-label="ヒント"><span aria-hidden="true">💡</span> ヒント</button>
+            <button id="showAnswerButton" class="button" type="button" disabled aria-label="答えを見る"><span aria-hidden="true">👀</span> 答え</button>
+            <button id="aiLessonButton" class="button" type="button"><span class="ci" data-icon="sparkle" aria-hidden="true"></span> おまかせ問題</button>
+          </div>
+          <button id="advanceLessonButton" class="advance-lesson" type="button" hidden>
+            次のレッスンへ <span class="ci" data-icon="arrow-right" aria-hidden="true"></span>
+          </button>
+
+          <form id="lessonQuestionForm" class="lesson-question">
+            <label class="sr-only" for="lessonQuestion">ロボット君に質問</label>
+            <input id="lessonQuestion" placeholder="ここでロボット君に聞けます" autocomplete="off">
+            <button type="submit" aria-label="質問を送信">➤</button>
+          </form>
+        </div>
+      </section>
+    </aside>
+
+    <div
+      id="sidebarResizer"
+      class="workspace-resizer sidebar-resizer"
+      role="separator"
+      aria-label="Resize the sidebar"
+      aria-orientation="vertical"
+      aria-valuemin="170"
+      aria-valuemax="560"
+      tabindex="0"
+    ></div>
+
+    <section class="editor-column" aria-label="Code editor">
+      <div class="editor-top">
+        <div id="editorTabs" class="editor-tabs" role="tablist"></div>
+        <div class="editor-actions">
+      <details id="moreTools" class="tool-menu">
+      <summary aria-label="More actions" title="More"><span class="ci" data-icon="ellipsis" aria-hidden="true"></span></summary>
+      <div class="tool-menu-popover">
+      <button id="formatButton" class="button mobile-only" type="button"><span class="ci" data-icon="wand" aria-hidden="true"></span> Format</button>
+      <button id="copyCodeButton" class="button" type="button"><span class="ci" data-icon="copy" aria-hidden="true"></span> Copy</button>
+      <button id="downloadButton" class="button" type="button"><span class="ci" data-icon="save" aria-hidden="true"></span> Save</button>
+      <button id="loadFileButton" class="button" type="button"><span class="ci" data-icon="folder-opened" aria-hidden="true"></span> Open</button>
+      <input id="fileInput" class="sr-only" type="file" accept=".pop,.popcorn,text/plain">
+      <button id="shareButton" class="button" type="button"><span class="ci" data-icon="share" aria-hidden="true"></span> Share</button>
+      <span class="tool-menu-rule" aria-hidden="true"></span>
+      <span class="tool-menu-heading">Layout</span>
+      <div class="layout-presets" role="group" aria-label="Layout">
+      <button class="layout-preset" type="button" data-layout-preset="focus">
+      <span class="ci" data-icon="screen-full" aria-hidden="true"></span><span>Focus</span>
+      </button>
+      <button class="layout-preset" type="button" data-layout-preset="try">
+      <span class="ci" data-icon="layout-sidebar-right" aria-hidden="true"></span><span>Try</span>
+      </button>
+
+      </div>
+      <span class="tool-menu-rule" aria-hidden="true"></span>
+      <button id="decreaseFontButton" class="button" type="button"><span class="ci" data-icon="zoom-out" aria-hidden="true"></span> Zoom Out</button>
+      <button id="increaseFontButton" class="button" type="button"><span class="ci" data-icon="zoom-in" aria-hidden="true"></span> Zoom In</button>
+      <button id="themeButton" class="button" type="button"><span class="ci" data-icon="color-mode" aria-hidden="true"></span> Color Theme</button>
+      </div>
+      </details>
+          <button id="stopButton" class="icon-btn danger" type="button" title="Stop" aria-label="Stop" disabled><span class="ci" data-icon="debug-stop" aria-hidden="true"></span></button>
+          <button id="runButton" class="icon-btn run" type="button" title="Run (Ctrl+Enter)" disabled><span class="ci" data-icon="play" aria-hidden="true"></span><span class="run-label">Run</span></button>
+        </div>
+      </div>
+      <div class="pane-title breadcrumbs">
+        <nav id="activeName" class="crumbs" aria-label="Location"></nav>
+      </div>
+      <div id="editor" aria-label="PopCorn code"></div>
+      <article id="mdView" class="md-view" aria-label="Specification" hidden></article>
+      <section id="mediaView" class="media-view" aria-label="File viewer" hidden></section>
+      <textarea id="editorFallback" aria-label="PopCorn code" spellcheck="false"></textarea>
+    </section>
+
+    <div
+      id="resultResizer"
+      class="workspace-resizer result-resizer"
+      role="separator"
+      aria-label="Resize the panel"
+      aria-orientation="horizontal"
+      aria-valuemin="90"
+      aria-valuemax="900"
+      tabindex="0"
+    ></div>
+
+    <section class="result-column" aria-label="Result">
+      <div class="mobile-result-grip">
+        <button id="resultDrawerHandle" type="button" aria-label="Expand the panel" aria-expanded="false">
+          <span class="drawer-grip" aria-hidden="true"></span>
+          <span>Result</span>
+        </button>
+        <button id="closeResultDrawerButton" type="button" aria-label="Close the panel">×</button>
+      </div>
+      <div class="result-tabs">
+        <div class="result-tab-list" role="tablist">
+          <button id="outputTab" class="result-tab active" data-result-tab="output" role="tab" aria-selected="true" aria-controls="outputPanel" tabindex="0">Output</button>
+          <button id="diagnosticsTab" class="result-tab" data-result-tab="diagnostics" role="tab" aria-selected="false" aria-controls="diagnosticsPanel" tabindex="-1">
+            Problems <span id="diagnosticCount" class="count">0</span>
+          </button>
+          <button id="astTab" hidden class="result-tab detail-tab" data-result-tab="ast" role="tab" aria-selected="false" aria-controls="astPanel" tabindex="-1">Syntax tree</button>
+        </div>
+        <div class="panel-actions">
+          <button id="copyResultButton" class="vs-icon copy-result" type="button" title="Copy" aria-label="Copy the output"><span class="ci" data-icon="copy" aria-hidden="true"></span></button>
+          <button id="maximizePanelButton" class="vs-icon" type="button" title="Maximize the panel" aria-label="Maximize the panel"><span class="ci" data-icon="chevron-down" aria-hidden="true"></span></button>
+          <button id="closePanelButton" class="vs-icon" type="button" title="Close the panel" aria-label="Close the panel"><span class="ci" data-icon="close" aria-hidden="true"></span></button>
+        </div>
+      </div>
+      <div id="resultBody" class="result-body">
+        <pre id="outputPanel" class="result-panel" role="tabpanel" aria-labelledby="outputTab" tabindex="0"><span class="muted">Your program's output appears here.</span></pre>
+        <div id="diagnosticsPanel" class="result-panel diagnostics-panel" role="tabpanel" aria-labelledby="diagnosticsTab" tabindex="0" hidden>No syntax problems.</div>
+        <pre id="astPanel" class="result-panel" role="tabpanel" aria-labelledby="astTab" tabindex="0" hidden>The syntax tree appears after a run.</pre>
+        <form id="terminalInputForm" class="terminal-input" hidden>
+          <label id="terminalPrompt" for="terminalInput">Input</label>
+          <input id="terminalInput" autocomplete="off" spellcheck="false">
+          <button type="submit" aria-label="Send the input" title="Press Enter to send">↵</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar" aria-label="Status">
+    <div class="status-left">
+      <span class="status-item status-brand"><span class="pg">PopCorn 1</span></span>
+      <button id="statusProblems" class="status-item" type="button" title="Show problems"><span class="px" data-px="err" aria-hidden="true"></span><span id="statusErrors">0</span><span class="px" data-px="warn" aria-hidden="true"></span><span id="statusWarnings">0</span></button>
+      <span id="runState" class="status-item">Idle</span>
+      <span id="runTime" class="status-item">— ms</span>
+      <span id="runFeedback" class="status-item run-feedback" aria-hidden="true"></span>
+    </div>
+    <div class="status-right">
+      <button id="cursorStatus" class="status-item" type="button" title="Go to line">Ln 1, Col 1</button>
+      <span id="characterStatus" class="status-item">0 chars</span>
+      <span id="saveStatus" class="status-item">Auto-save</span>
+      <span class="status-item">UTF-8</span>
+      <button id="statusTheme" class="status-item" type="button" title="Color Theme"><span class="px" data-px="palette" aria-hidden="true"></span><span id="statusThemeName">PopCorn</span></button>
+    </div>
+  </footer>
+
+  <nav class="mobile-dock" aria-label="Workspace">
+    <button class="mobile-pane-button" type="button" data-mobile-pane="learn" aria-pressed="false">
+      <span class="ci" data-icon="files" aria-hidden="true"></span><span>File</span>
+    </button>
+    <button class="mobile-pane-button active" type="button" data-mobile-pane="code" aria-pressed="true">
+      <span class="ci" data-icon="code" aria-hidden="true"></span><span>Code</span>
+    </button>
+    <button class="mobile-pane-button" type="button" data-mobile-pane="result" aria-pressed="false">
+      <span class="ci" data-icon="output" aria-hidden="true"></span><span>Result</span>
+    </button>
+  </nav>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/ace-builds@1.36.5/src-min-noconflict/ace.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/ace-builds@1.36.5/src-min-noconflict/ext-language_tools.js"></script>
+  <script src="../../popcorn-formatter.js"></script>
+  <script src="../../popcorn-localization.js"></script>
+  <script src="../../popcorn-icons.js"></script>
+  <script src="../../playground.js"></script>
+  <script src="../../playground-shell.js"></script>
+</body>
+</html>
