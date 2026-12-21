@@ -14,6 +14,18 @@ const IDENTIFIER = "[a-z_][a-zA-Z0-9_]*";
  * document text.
  */
 function maskNonCode(line, state) {
+    // `//:` で始まる行の下の、それより深く字下げした行（と空行）は、まとめてコメント。
+    // state は、行をまたいで、そのコメントが続いているか（blockIndent）を持ち回る
+    if (state && state.blockIndent !== undefined) {
+        const indent = line.length - line.trimStart().length;
+        if (!line.trim() || indent > state.blockIndent) return " ".repeat(line.length);
+        state.blockIndent = undefined;
+    }
+    const blockOpen = /^(\s*)\/\/:/.exec(line);
+    if (blockOpen) {
+        if (state) state.blockIndent = blockOpen[1].length;
+        return " ".repeat(line.length);
+    }
     const characters = line.split("");
 
     for (let index = 0; index < line.length; index += 1) {

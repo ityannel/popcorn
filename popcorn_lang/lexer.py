@@ -259,8 +259,21 @@ class Lexer:
 
             # Line comment
             if ch == "/" and i + 1 < n and code[i + 1] == "/":
+                line_start = code.rfind("\n", 0, i) + 1
+                block = code.startswith("//:", i) and not code[line_start:i].strip()
                 while i < n and code[i] != "\n":
                     advance_char()
+                if block:
+                    # `//:` で始まる行の下の、それより深く字下げした行（と空行）は、まとめてコメント
+                    base = len(code[line_start:i]) - len(code[line_start:i].lstrip())
+                    while i < n:
+                        end = code.find("\n", i + 1)
+                        end = n if end < 0 else end
+                        body = code[i + 1:end]
+                        if body.strip() and len(body) - len(body.lstrip()) <= base:
+                            break
+                        while i < end:
+                            advance_char()
                 continue
 
             start_line, start_col = line, col

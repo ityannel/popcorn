@@ -224,6 +224,7 @@
     { id: "view.theme", label: L("テーマを選ぶ", "Color Theme"), group: L("設定", "Settings"), key: isMac ? "⌘K ⌘T" : "Ctrl+K Ctrl+T", run: () => pickTheme() },
     { id: "view.settings", label: L("設定を開く", "Open Settings"), group: L("設定", "Settings"), key: `${mod},`, run: () => openSettings() },
     { id: "view.keys", label: L("キーボードショートカット", "Keyboard Shortcuts"), group: L("設定", "Settings"), run: () => openKeys() },
+    { id: "view.secrets", label: L("秘密の値（API キー）を管理", "Manage Secrets (API Keys)"), group: L("設定", "Settings"), run: () => openSettings({ focusSecrets: true }) },
     { id: "run.run", label: L("実行", "Run"), group: L("実行", "Run"), key: `${mod}Enter`, run: () => app.run() },
     { id: "run.stop", label: L("停止", "Stop"), group: L("実行", "Run"), key: "Esc", run: () => app.stop() },
     { id: "run.terminal", label: L("ターミナルを表示", "Show Terminal"), group: L("実行", "Run"), key: isMac ? "⇧⌘`" : "Ctrl+Shift+`", run: () => app.openTerminal() },
@@ -244,7 +245,7 @@
     view: () => [cmd("view.palette"), cmd("view.quickOpen"), SEP, cmd("view.explorer"), cmd("view.examples"), SEP, cmd("view.sidebar", { checked: !app.sidebarCollapsed }), cmd("view.panel", { checked: !app.panelCollapsed }), SEP, cmd("view.focus"), cmd("view.try"), SEP, cmd("view.zoomIn"), cmd("view.zoomOut")],
     run: () => [cmd("run.run", { disabled: app.running }), cmd("run.stop", { disabled: !app.running }), SEP, cmd("run.output"), cmd("run.problems")],
     help: () => [cmd("help.spec"), cmd("view.keys"), SEP, cmd("help.site"), cmd("help.github"), SEP, cmd("help.lang")],
-    settings: () => [cmd("view.palette"), cmd("view.settings"), cmd("view.keys"), SEP, cmd("view.theme"), cmd("view.zoomIn"), cmd("view.zoomOut")],
+    settings: () => [cmd("view.palette"), cmd("view.settings"), cmd("view.secrets"), cmd("view.keys"), SEP, cmd("view.theme"), cmd("view.zoomIn"), cmd("view.zoomOut")],
   };
 
   let menuEl = null;
@@ -618,7 +619,61 @@
     });
   }
 
-  function openSettings() {
+  function secretRows() {
+    const names = app.secrets.names();
+    if (!names.length) return `<p class="secret-empty">${L("まだ何もない", "No secrets yet")}</p>`;
+    return names.map((name) => `<div class="set-row secret-row" data-secret="${esc(name)}"><code class="secret-name">${esc(name)}</code><span class="secret-value" aria-label="${L("隠した値", "Hidden value")}">••••••••</span><span class="secret-actions"><button type="button" class="dialog-btn" data-secret-show aria-pressed="false">${L("表示", "Show")}</button><button type="button" class="dialog-btn" data-secret-copy>${L("使い方をコピー", "Copy usage")}</button><button type="button" class="dialog-btn danger-text" data-secret-remove>${L("削除", "Delete")}</button></span></div>`).join("");
+  }
+
+  function bindSecrets(el) {
+    const list = el.querySelector("#secretList");
+    const form = el.querySelector("#secretForm");
+    const nameInput = form.querySelector("[name=secretName]");
+    const valueInput = form.querySelector("[name=secretValue]");
+    const note = form.querySelector(".secret-error");
+    const redraw = () => { list.innerHTML = secretRows(); };
+    list.addEventListener("click", async (event) => {
+      const row = event.target.closest("[data-secret]");
+      if (!row) return;
+      const name = row.dataset.secret;
+      const value = row.querySelector(".secret-value");
+      if (event.target.closest("[data-secret-show]")) {
+        const button = event.target.closest("[data-secret-show]");
+        const shown = button.getAttribute("aria-pressed") === "true";
+        value.textContent = shown ? "••••••••" : app.secrets.get(name) ?? "";
+        value.classList.toggle("shown", !shown);
+        button.setAttribute("aria-pressed", String(!shown));
+        button.textContent = shown ? L("表示", "Show") : L("隠す", "Hide");
+      } else if (event.target.closest("[data-secret-copy]")) {
+        // 値そのものではなく，読み出すコードをコピーする（貼り付けても漏れない）
+        try { await navigator.clipboard.writeText(`"${name}" >> Env >> ${name.toLowerCase()}.`); app.toast(L("読み出すコードをコピーしました", "Copied the code that reads it")); } catch { app.toast(L(`"${name}" >> Env で読めます`, `Read it with "${name}" >> Env`)); }
+      } else if (event.target.closest("[data-secret-remove]")) {
+        if (!(await confirmDialog({ message: L(`秘密の値 ${name} を削除しますか？`, `Delete the secret ${name}?`), detail: L("このブラウザから消えます。元には戻せません。", "It is removed from this browser and cannot be restored."), okLabel: L("削除", "Delete") }))) return;
+        app.secrets.remove(name);
+        openSettings({ focusSecrets: true });
+      }
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = nameInput.value.trim();
+      const exists = app.secrets.get(name) !== null;
+      try {
+        app.secrets.set(name, valueInput.value);
+      } catch (error) {
+        note.textContent = error.message;
+        nameInput.focus();
+        return;
+      }
+      note.textContent = "";
+      nameInput.value = "";
+      valueInput.value = "";
+      redraw();
+      app.toast(exists ? L(`${name} を上書きしました`, `Updated ${name}`) : L(`${name} をしまいました`, `Saved ${name}`));
+      nameInput.focus();
+    });
+  }
+
+  function openSettings({ focusSecrets = false } = {}) {
     const names = Object.keys(app.themes);
     const ed = app.editor?.();
     const size = ed ? Number(ed.getOption("fontSize")) : 14;
@@ -632,8 +687,24 @@
         <div class="set-row"><span>${L("文字の大きさ", "Font size")}</span><span class="stepper"><button type="button" class="dialog-btn" data-font="-1" aria-label="${L("小さく", "Smaller")}">−</button><output id="setFontSize">${size}</output><button type="button" class="dialog-btn" data-font="1" aria-label="${L("大きく", "Larger")}">＋</button></span></div>
         <label class="set-row"><span>${L("長い行を折り返す", "Wrap long lines")}</span><input type="checkbox" class="set-toggle" data-pref="wrap"${prefs.wrap ? " checked" : ""}></label>
         <label class="set-row"><span>${L("行番号を出す", "Show line numbers")}</span><input type="checkbox" class="set-toggle" data-pref="gutter"${prefs.gutter ? " checked" : ""}></label>
+      </section>
+      <section class="set-group secret-group" id="secretGroup">
+        <h3>${L("秘密の値（API キーなど）", "Secrets (API keys and more)")}</h3>
+        <p class="dialog-detail">${L(
+          `コードには書かずに，ここにしまう。プログラムからは <code>"名前" &gt;&gt; Env</code> で読む。このブラウザの中だけに置き，共有リンク・ダウンロード・AI 先生には渡さない。出力に値が出たら •••••• に伏せる。<code>Ask</code> は <code>POPCORN_AI_URL</code>・<code>POPCORN_AI_KEY</code>・<code>POPCORN_AI_MODEL</code> を読む。`,
+          `Keep secrets here instead of in your code, and read them with <code>"NAME" &gt;&gt; Env</code>. They stay in this browser only and never go into share links, downloads or the AI tutor. If a value shows up in the output, it is hidden as ••••••. <code>Ask</code> reads <code>POPCORN_AI_URL</code>, <code>POPCORN_AI_KEY</code> and <code>POPCORN_AI_MODEL</code>.`,
+        )}</p>
+        <div id="secretList" class="secret-list">${secretRows()}</div>
+        <form id="secretForm" class="secret-form" autocomplete="off">
+          <input name="secretName" class="secret-input" placeholder="${L("名前（例：OPENAI_API_KEY）", "Name (e.g. OPENAI_API_KEY)")}" aria-label="${L("名前", "Name")}" spellcheck="false" autocapitalize="characters" required>
+          <input name="secretValue" class="secret-input" type="password" placeholder="${L("値", "Value")}" aria-label="${L("値", "Value")}" autocomplete="new-password" required>
+          <button type="submit" class="dialog-btn primary">${L("しまう", "Save")}</button>
+          <p class="secret-error" role="alert"></p>
+        </form>
       </section>`;
+    document.querySelector(".dialog-backdrop .dialog-close")?.click();
     const { el } = openDialog(L("設定", "Settings"), body, { wide: true });
+    bindSecrets(el);
     el.querySelectorAll("[data-theme-card]").forEach((card) => card.addEventListener("click", () => {
       app.setTheme(card.dataset.themeCard);
       el.querySelectorAll("[data-theme-card]").forEach((c) => c.setAttribute("aria-checked", String(c === card)));
@@ -643,7 +714,12 @@
       el.querySelector("#setFontSize").textContent = String(app.editor?.()?.getOption("fontSize") ?? "");
     }));
     el.querySelectorAll("[data-pref]").forEach((input) => input.addEventListener("change", () => setPref(input.dataset.pref, input.checked)));
-    el.querySelector("[aria-checked=\"true\"]")?.focus();
+    if (focusSecrets) {
+      el.querySelector("#secretGroup").scrollIntoView({ block: "start" });
+      el.querySelector("[name=secretName]").focus();
+    } else {
+      el.querySelector("[aria-checked=\"true\"]")?.focus();
+    }
   }
 
   function openKeys() {

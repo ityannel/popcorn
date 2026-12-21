@@ -5,6 +5,7 @@
   // 英語版（/en/playground/）は <html lang="en">。画面の言葉は L(日本語, 英語) で選ぶ。
   const EN = document.documentElement.lang === "en";
   const L = (ja, en) => (EN ? en : ja);
+  let userFunctionNames = new Set();
 
   const track = (name, v) => {
     try { window.itya?.track(name, v === undefined ? undefined : { v: String(v).slice(0, 60) }); } catch { }
@@ -25,7 +26,10 @@
     sidebarWidth: "popcorn.playground.sidebarWidth.v1",
     resultHeight: "popcorn.playground.panelHeight.v1",
     mobileResultHeight: "popcorn.playground.mobileResultHeight.v1",
+    // 秘密の値（API キーなど）。ファイルとは別にしまうので，共有リンク・ダウンロード・ZIP には入らない。
+    secrets: "popcorn.playground.secrets.v1",
   };
+  const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
   const FALLBACK_SOURCE = `[1, 2, 3, 4] >> Map as value:
     value * 2.
 >> doubled.
@@ -43,7 +47,7 @@ doubled >> Display.`;
 
   const elements = Object.fromEntries(
     [
-      "runtimeStatus", "appStatus", "runButton", "stopButton",
+      "runtimeStatus", "appStatus", "runButton", "stopButton", "closeAllTabsButton",
       "runFeedback",
       "formatButton", "copyCodeButton", "downloadButton", "fileInput",
       "loadFileButton", "shareButton", "decreaseFontButton", "increaseFontButton",
@@ -201,6 +205,15 @@ doubled >> Display.`;
       const PopCornHighlightRules = function PopCornHighlightRules() {
         this.$rules = {
           start: [
+            {
+              // `//:` の下の、それより深く字下げした行（と空行）は、まとめてコメント
+              regex: "^[ \\t]*\\/\\/:.*$",
+              onMatch(value) {
+                const indent = Math.min(/^[ \t]*/.exec(value)[0].length, 80);
+                this.next = `blockComment${indent}`;
+                return "comment";
+              },
+            },
             { token: "comment", regex: "\\/\\/.*$" },
             { token: "string", regex: '"(?:\\\\.|[^"\\\\])*"|\\\'(?:\\\\.|[^\\\'\\\\])*\\\'|`[^`\\n]*`' },
             {
@@ -212,14 +225,28 @@ doubled >> Display.`;
               regex: "(>\\??>)(\\s*)([a-z_][a-zA-Z0-9_]*)(?=\\s*(?:\\[[^\\]\\r\\n]*\\]\\s*)*\\.\\s*(?://.*)?$)",
             },
             { token: "constant.language", regex: "\\b(?:true|false|null)\\b" },
+            // `pop Name` の Name は、関数を定義する名前
+            { token: ["keyword.control", "text", "entity.name.function"], regex: "\\b(pop)(\\s+)([A-Z][A-Za-z0-9_]*)\\b" },
             { token: "keyword.control", regex: "\\b(?:pop|when|else|as|and|or|not|in)\\b" },
-            { token: "support.function", regex: "\\b[A-Z][A-Za-z0-9_]*\\b" },
+            {
+              // 自分で定義した関数（今のファイルの `pop` の名前）は、標準の関数と見分ける
+              regex: "\\b[A-Z][A-Za-z0-9_]*\\b",
+              onMatch(value) {
+                return userFunctionNames.has(value) ? "support.function.user" : "support.function";
+              },
+            },
             { token: "variable.language", regex: "@" },
             { token: "constant.numeric", regex: "\\b\\d+(?:\\.\\d+)?\\b" },
             { token: "keyword.operator", regex: ">[?!]?>|::|==|!=|>=|<=|[+\\-*\\/%^><]" },
             { token: "punctuation.operator", regex: "[.():,\\[\\]{}]" },
           ],
         };
+        for (let indent = 0; indent <= 80; indent += 1) {
+          this.$rules[`blockComment${indent}`] = [
+            { token: "comment", regex: `^(?:[ \\t]{${indent + 1}}.*|[ \\t]*)$`, next: `blockComment${indent}` },
+            { token: "text", regex: "(?=.)", next: "start" },
+          ];
+        }
         this.normalizeRules();
       };
       oop.inherits(PopCornHighlightRules, TextHighlightRules);
@@ -679,11 +706,16 @@ doubled >> Display.`;
   function setDirty(on) {
     const tab = [...elements.editorTabs.querySelectorAll("[data-tab]")].find((el) => el.dataset.tab === activeFile);
     tab?.classList.toggle("dirty", on);
+    const close = tab?.querySelector(".etab-close");
+    if (close) close.dataset.tip = on ? L("保存していない変更があります（すぐに自動で保存します）", "Unsaved changes (saved automatically in a moment)") : L("閉じる", "Close");
   }
 
+  let userFunctionTimer = 0;
   function onSourceChanged() {
     sourceChanged = true;
     updateEditorStatus();
+    clearTimeout(userFunctionTimer);
+    userFunctionTimer = setTimeout(refreshUserFunctionNames, 250);
     clearTimeout(saveTimer);
     if (!quietChange) {
       elements.saveStatus.textContent = L("保存中…", "Saving…");
@@ -916,6 +948,15 @@ doubled >> Display.`;
     return userFunctionCache.definitions;
   }
 
+  // 色分けで「自分の関数」を見分けるための名前の集まり。定義が変わったら色分けをやり直す
+  function refreshUserFunctionNames() {
+    if (!editor) return;
+    const names = new Set(userFunctionDefinitions().map((definition) => definition.name));
+    if (names.size === userFunctionNames.size && [...names].every((name) => userFunctionNames.has(name))) return;
+    userFunctionNames = names;
+    editor.session.bgTokenizer.start(0);
+  }
+
   function userFunctionDocText(definition) {
     const lines = [window.PopCornFormatter.functionSignature(definition)];
     if (definition.doc) lines.push("", definition.doc);
@@ -1004,6 +1045,42 @@ doubled >> Display.`;
     document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
   }
 
+  function loadSecrets() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(STORAGE.secrets) || "{}");
+      if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {};
+      return Object.fromEntries(
+        Object.entries(stored).filter(([name, value]) => SECRET_NAME.test(name) && typeof value === "string"),
+      );
+    } catch {
+      return {};
+    }
+  }
+
+  function saveSecrets(secrets) {
+    if (Object.keys(secrets).length) localStorage.setItem(STORAGE.secrets, JSON.stringify(secrets));
+    else localStorage.removeItem(STORAGE.secrets);
+  }
+
+  function setSecret(name, value) {
+    const key = String(name || "").trim();
+    if (!SECRET_NAME.test(key)) throw new Error(L("名前は英字・数字・_ だけで，数字から始めない", "Use only letters, digits and _, and do not start with a digit"));
+    const secrets = loadSecrets();
+    secrets[key] = String(value ?? "");
+    saveSecrets(secrets);
+  }
+
+  function removeSecret(name) {
+    const secrets = loadSecrets();
+    delete secrets[name];
+    saveSecrets(secrets);
+  }
+
+  // コードに秘密の値がそのまま書かれていたら，共有やコピーで漏れる前に知らせる
+  function secretWrittenInSource(source) {
+    return Object.entries(loadSecrets()).find(([, value]) => value.length >= 6 && source.includes(value))?.[0] ?? null;
+  }
+
   function startRun() {
     if (!runtimeReady || running) return;
     if (viewerActive) { showToast(activeFile === SPEC_FILE ? L("仕様書は、実行できません", "The specification can't be run") : L("画像やバイナリのファイルは、実行できません", "Images and binary files can't be run")); return; }
@@ -1029,9 +1106,12 @@ doubled >> Display.`;
     const source = getSource();
     const runFiles = { ...files };
     if (editorOwnsFile()) runFiles[activeFile] = source;
+    const leaked = secretWrittenInSource(source);
+    if (leaked) showToast(L(`秘密の値 ${leaked} がコードに書かれています。"${leaked}" >> Env で読もう`, `The secret ${leaked} is written in your code. Read it with "${leaked}" >> Env instead`));
     worker.postMessage({
       type: "run",
       source,
+      secrets: loadSecrets(),
       path: files[activeFile] !== undefined ? activeFile : null,
       files: runFiles,
       lessonId:
@@ -1282,7 +1362,7 @@ doubled >> Display.`;
     if (message.type === "command") setRunFeedback("running", L("実行中…", "Running…"));
     const runFiles = { ...files };
     if (editorOwnsFile()) runFiles[activeFile] = getSource();
-    worker.postMessage({ ...message, files: runFiles });
+    worker.postMessage({ ...message, files: runFiles, secrets: loadSecrets() });
   }
 
   function runShellCommand(line) {
@@ -3393,7 +3473,7 @@ doubled >> Display.`;
     elements.editorTabs.innerHTML = openTabs.map((path) => {
       const on = path === activeFile;
       const hint = counts[baseOf(path)] > 1 && parentOf(path) ? `<small>${escapeHtml(parentOf(path))}</small>` : "";
-      return `<div class="etab${on ? " active" : ""}" role="tab" aria-selected="${on}" draggable="true" title="${escapeHtml(path)}" data-tab="${escapeHtml(path)}"><span class="etab-icon" data-kind="${fileKind(path)}" aria-hidden="true"></span><span class="etab-name">${escapeHtml(baseOf(path))}</span>${hint}<button type="button" class="etab-close" data-close="${escapeHtml(path)}" aria-label="${escapeHtml(L(`${baseOf(path)} を閉じる`, `Close ${baseOf(path)}`))}">${PopIcons.icon("close")}</button></div>`;
+      return `<div class="etab${on ? " active" : ""}" role="tab" aria-selected="${on}" draggable="true" title="${escapeHtml(path)}" data-tab="${escapeHtml(path)}"><span class="etab-name">${escapeHtml(baseOf(path))}</span>${hint}<button type="button" class="etab-close" data-close="${escapeHtml(path)}" aria-label="${escapeHtml(L(`${baseOf(path)} を閉じる`, `Close ${baseOf(path)}`))}">${PopIcons.icon("close")}</button></div>`;
     }).join("");
     renderBreadcrumbs();
     elements.editorTabs.querySelector(".etab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -4155,6 +4235,7 @@ doubled >> Display.`;
   function bindEvents() {
     elements.runButton.addEventListener("click", startRun);
     elements.stopButton.addEventListener("click", stopRun);
+    elements.closeAllTabsButton?.addEventListener("click", () => closeTabs(() => false));
     elements.formatButton.addEventListener("click", formatSource);
     elements.copyCodeButton.addEventListener("click", () =>
       copyText(getSource(), L("コードをコピーしました", "Code copied")));
@@ -4366,6 +4447,12 @@ doubled >> Display.`;
     save: () => { clearTimeout(saveTimer); persistFiles(); setDirty(false); elements.saveStatus.textContent = L("保存しました", "Saved"); showToast(L(`${baseOf(activeFile)} を保存しました`, `Saved ${baseOf(activeFile)}`)); },
     downloadSource,
     toast: showToast,
+    secrets: {
+      names: () => Object.keys(loadSecrets()).sort(),
+      get: (name) => loadSecrets()[name] ?? null,
+      set: setSecret,
+      remove: removeSecret,
+    },
   };
 
   applyTheme(localStorage.getItem(STORAGE.theme) || "popcorn", false);

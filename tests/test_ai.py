@@ -150,6 +150,18 @@ def test_bad_input_is_a_type_error(source, monkeypatch):
     expect_error(source, "TypeError")
 
 
-def test_the_browser_playground_says_it_is_not_available_yet(monkeypatch):
-    monkeypatch.setattr("sys.platform", "emscripten")
-    assert "browser Playground" in str(expect_error('"hi" >> Ask.', "RuntimeError"))
+def test_the_playground_secrets_replace_environment_variables(ai, monkeypatch):
+    server = ai({"choices": [{"message": {"content": "from secrets"}}]}, key=None)
+    monkeypatch.setenv("POPCORN_AI_URL", "http://127.0.0.1:9/never")
+    secrets = {"POPCORN_AI_URL": server.url, "POPCORN_AI_MODEL": "secret-model", "POPCORN_AI_KEY": "sk-playground"}
+    monkeypatch.setattr("popcorn_lang.pop_builtins.BROWSER_ENV", secrets)
+    assert run_code('"hi" >> Ask.') == "from secrets"
+    request = server.requests[0]
+    assert request["body"]["model"] == "secret-model"
+    assert request["headers"]["authorization"] == "Bearer sk-playground"
+
+
+def test_the_playground_without_secrets_asks_for_the_url(monkeypatch):
+    monkeypatch.setenv("POPCORN_AI_URL", "http://127.0.0.1:9/")
+    monkeypatch.setattr("popcorn_lang.pop_builtins.BROWSER_ENV", {})
+    assert "POPCORN_AI_URL" in str(expect_error('"hi" >> Ask.', "RuntimeError"))

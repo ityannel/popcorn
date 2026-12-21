@@ -951,8 +951,11 @@ html[data-theme] #editor .ace_marker-layer .ace_bracket { border-color: var(--mu
 html[data-theme] #editor .ace_cursor { color: var(--cursor) !important; border-left-width: 2px; }
 html[data-theme] #editor .ace_text-layer { color: var(--tk-var) !important; }
 html[data-theme] #editor .ace_keyword { color: var(--tk-keyword) !important; }
-html[data-theme] #editor .ace_keyword.ace_operator { color: var(--tk-op) !important; font-weight: 700; }
-html[data-theme] #editor .ace_support.ace_function { color: var(--tk-func) !important; font-style: italic; font-weight: 700; }
+html[data-theme] #editor .ace_keyword.ace_operator { color: var(--tk-op) !important; font-weight: 400; }
+/* 文字のあしらい：標準の関数は色だけ。自分の関数は斜体。定義する名前と最終代入先は太字（どちらも「名前が生まれる所」） */
+html[data-theme] #editor .ace_support.ace_function { color: var(--tk-func) !important; font-style: normal; font-weight: 400; }
+html[data-theme] #editor .ace_support.ace_function.ace_user { font-style: italic; }
+html[data-theme] #editor .ace_entity.ace_name.ace_function { color: var(--tk-func) !important; font-style: italic; font-weight: 700; }
 html[data-theme] #editor .ace_string { color: var(--tk-string) !important; }
 html[data-theme] #editor .ace_constant.ace_numeric { color: var(--tk-number) !important; }
 html[data-theme] #editor .ace_constant.ace_language,
@@ -1337,6 +1340,20 @@ html[data-theme^="popcorn"] .theme-card { border: 2px solid var(--border); borde
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 4px 0; border-top: 1px solid var(--soft-border); }
 .stepper { display: flex; align-items: center; gap: 6px; }
 .stepper output { min-width: 28px; text-align: center; }
+.secret-group .dialog-detail { margin-bottom: 8px; line-height: 1.6; }
+.secret-group code { font-family: var(--code-font); }
+.secret-empty { margin: 0; padding: 8px 0; opacity: .6; font-size: 12px; border-top: 1px solid var(--soft-border); }
+.secret-row { flex-wrap: wrap; }
+.secret-name { font: 600 13px var(--code-font); }
+.secret-value { flex: 1; min-width: 6em; overflow-wrap: anywhere; font: 12px var(--code-font); opacity: .7; }
+.secret-value.shown { opacity: 1; user-select: all; }
+.secret-actions { display: flex; gap: 6px; }
+.dialog-btn.danger-text { color: var(--danger); }
+.secret-form { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--soft-border); }
+.secret-input { flex: 1 1 10em; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--soft-border); border-radius: 4px; background: var(--ed-bg); color: var(--side-fg); font: 13px var(--code-font); }
+html[data-theme^="popcorn"] .secret-input { border: 2px solid var(--border); border-radius: 0; }
+.secret-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 12px; }
+.secret-error:empty { display: none; }
 .set-toggle { width: 18px; height: 18px; accent-color: var(--btn-bg); }
 .keys-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .keys-table td { padding: 5px 4px; border-top: 1px solid var(--soft-border); }
@@ -1540,7 +1557,7 @@ html[data-theme="popcorn-xinxin"] {
   --tk-const: #8b5cc8;
   --tk-comment: #b39468;
   --tk-var: #13204a;
-  --tk-assign: #c4541b;
+  --tk-assign: #0b7f73;
   --tk-punct: #8a6a3a;
   --bg: #fff3cf;
   --panel: #fff3cf;
@@ -1766,8 +1783,8 @@ html[data-theme="kao"] #editor .ace_content,
 html[data-theme="kao"] #editor .ace_gutter { background: #fff var(--dots) !important; }
 /* サイドバーの水玉はいったん外す（戻すときはこの行を消す） */
 html[data-theme="kao"] .sidebar { background: #fff !important; }
-html[data-theme="kao"] #editor .ace_keyword.ace_operator { font-weight: 700; }
-html[data-theme="kao"] #editor .ace_support.ace_function { font-weight: 700; }
+html[data-theme="kao"] #editor .ace_keyword.ace_operator { font-weight: 400; }
+html[data-theme="kao"] #editor .ace_support.ace_function { font-weight: 400; }
 html[data-theme="kao"] #editor .ace_variable.ace_assignment.ace_final { text-decoration: underline 2px; text-underline-offset: 3px; }
 html[data-theme="kao"] .app-header.titlebar { border-bottom: 1.5px solid #111; }
 html[data-theme="kao"] .command-center { border: 1.5px solid #111; border-radius: 999px; background: #fff; color: #111; font-family: "Fredoka", sans-serif; font-weight: 600; }
@@ -1920,5 +1937,5 @@ html[data-theme^="popcorn"] .caption-tip { border: 2px solid var(--border); bord
 html[data-theme="kao"] .caption-tip { background: #fff; color: #111; border: 1.5px solid #111; border-radius: 999px; padding: 4px 12px; font-family: "Fredoka", "Kosugi Maru", sans-serif; }
 
 /* ドット文字のテーマでは，ブラウザが作る太字が細く見えるので，影を 1 つ重ねて太く見せる */
-html[data-theme^="popcorn"] #editor .ace_support.ace_function,
+html[data-theme^="popcorn"] #editor .ace_entity.ace_name.ace_function,
 html[data-theme^="popcorn"] #editor .ace_variable.ace_assignment.ace_final { text-shadow: 0.6px 0 0 currentColor; }

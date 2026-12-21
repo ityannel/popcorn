@@ -921,6 +921,14 @@ def test_env_reads_environment_variables():
     expect_error("1 >> Env.", "TypeError")
 
 
+def test_env_reads_playground_secrets_instead_of_the_environment(monkeypatch):
+    monkeypatch.setenv("POPCORN_TEST_VAR", "from-os")
+    monkeypatch.setattr("popcorn_lang.pop_builtins.BROWSER_ENV", {"API_KEY": "sk-123"})
+    assert run_code('"API_KEY" >> Env.') == "sk-123"
+    # Playground では，PC の環境変数は見えない
+    assert run_code('"POPCORN_TEST_VAR" >> Env.') is None
+
+
 def test_args_returns_the_script_arguments():
     assert run_code("Args.") == []
     assert run_code("Args >> Length.") == 0

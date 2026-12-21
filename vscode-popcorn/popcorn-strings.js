@@ -63,7 +63,14 @@ function scanInterpolated(line, index, lineStart, out) {
 function findStringParts(text) {
     const parts = [];
     let lineStart = 0;
+    let blockIndent = -1;   // `//:` の下の字下げしたコメントの中なら、その `//:` の行の字下げ
     for (const line of text.split("\n")) {
+        const indent = line.length - line.trimStart().length;
+        if (blockIndent >= 0 && (!line.trim() || indent > blockIndent)) {
+            lineStart += line.length + 1;
+            continue;
+        }
+        blockIndent = /^\s*\/\/:/.test(line) ? indent : -1;
         let index = 0;
         while (index < line.length) {
             const ch = line[index];
