@@ -247,3 +247,25 @@ assert.strictEqual(
     assert.deepStrictEqual(firsts.params.map(param => [param.name, param.process]), [["xs", false], ["n", false], ["Key", true]]);
     assert.deepStrictEqual(features.analyzeDocument(text), []);
 }
+
+// `//:` の下の字下げしたコメントは、解析の対象にしない（行の位置は保つ）
+{
+    const { maskNonCode } = require("./assignment-targets");
+    const state = {};
+    const lines = ["//: 説明", "    x >> Undefined.", "", "    \"{name}\"", "1 >> a."];
+    const masked = lines.map(line => maskNonCode(line, state));
+    assert.deepStrictEqual(masked.map(line => line.trim()), ["", "", "", "", "1 >> a."]);
+    assert.deepStrictEqual(masked.map(line => line.length), lines.map(line => line.length));
+    const text = [
+        "//:",
+        "    \"{name}\" >> pop Hidden:",
+        "    @ >> Display.",
+        "1 >> a.",
+        "a >> Display.",
+        "x. //: 行の途中はただの行コメント"
+    ].join("\n");
+    const messages = analyzeDocument(text).map(diagnostic => diagnostic.message).join("\n");
+    assert.ok(!/name|Hidden|@/.test(messages), messages);
+    assert.deepStrictEqual(require("./language-features").findFunctionDefinitions(text), []);
+    console.log("Indented block comment tests passed.");
+}

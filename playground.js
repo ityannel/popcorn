@@ -193,6 +193,15 @@ doubled >> Display.`;
       const PopCornHighlightRules = function PopCornHighlightRules() {
         this.$rules = {
           start: [
+            {
+              // `//:` の下の、それより深く字下げした行（と空行）は、まとめてコメント
+              regex: "^[ \\t]*\\/\\/:.*$",
+              onMatch(value) {
+                const indent = Math.min(/^[ \t]*/.exec(value)[0].length, 80);
+                this.next = `blockComment${indent}`;
+                return "comment";
+              },
+            },
             { token: "comment", regex: "\\/\\/.*$" },
             { token: "string", regex: '"(?:\\\\.|[^"\\\\])*"|\\\'(?:\\\\.|[^\\\'\\\\])*\\\'|`[^`\\n]*`' },
             {
@@ -212,6 +221,12 @@ doubled >> Display.`;
             { token: "punctuation.operator", regex: "[.():,\\[\\]{}]" },
           ],
         };
+        for (let indent = 0; indent <= 80; indent += 1) {
+          this.$rules[`blockComment${indent}`] = [
+            { token: "comment", regex: `^(?:[ \\t]{${indent + 1}}.*|[ \\t]*)$`, next: `blockComment${indent}` },
+            { token: "text", regex: "(?=.)", next: "start" },
+          ];
+        }
         this.normalizeRules();
       };
       oop.inherits(PopCornHighlightRules, TextHighlightRules);

@@ -137,9 +137,10 @@ console.log("Playground formatter parity tests passed.");
   const { nextLineIndent, isBranchLine } = globalThis.PopCornFormatter;
   const fs = await import("node:fs");
   const configuration = JSON.parse(fs.readFileSync(new URL("./vscode-popcorn/language-configuration.json", import.meta.url), "utf8"));
-  const onEnter = new RegExp(configuration.onEnterRules[0].beforeText);
+  const rules = configuration.onEnterRules.map((rule) => new RegExp(rule.beforeText));
+  const onEnter = { test: (line) => rules.some((rule) => rule.test(line)) };
   const lines = ["xs >> Map:", "    when x > 0:", "xs >> Map as (a, b): // c", "5 >> Fork:", "else:",
-    '"a:" >> x.', '  when a: "b"', "x >> Map // note:", "1 >> x.", "x::"];
+    '"a:" >> x.', '  when a: "b"', "x >> Map // note:", "1 >> x.", "x::", "//: 説明", "    //:", "x. //: メモ"];
   for (const line of lines) {
     const indent = /^\s*/.exec(line)[0];
     const expected = onEnter.test(line) ? `${indent}    ` : indent;
@@ -175,4 +176,35 @@ console.log("Playground formatter parity tests passed.");
   assert.equal(functionSignature(definitions[0]), "(xs, Keep) >> pop MyFilter");
   assert.equal(functionSignature(definitions[1]), '("-" >> sep, [rest]) >> pop Join2');
   assert.equal(functionSignature(definitions[2]), "n >> pop Twice");
+}
+
+// `//:` の下の字下げしたコメントは，`//:` の行からの字下げを保ったまま，整形の対象にしない
+{
+  const { formatDocument, nextLineIndent } = globalThis.PopCornFormatter;
+  const source = [
+    "[1, 2] >> Map as x:",
+    "        //: 中のコメント",
+    "              x>>Display.",
+    "",
+    "                  深い行",
+    "  x * 2",
+    ">> ys.",
+  ].join("\n");
+  const expected = [
+    "[1, 2] >> Map as x:",
+    "    //: 中のコメント",
+    "          x>>Display.",
+    "",
+    "              深い行",
+    "    x * 2",
+    ">> ys.",
+  ].join("\n");
+  assert.equal(formatDocument(source), expected);
+  assert.equal(formatInExtension(source), expected);
+  assert.equal(formatDocument(expected), expected);
+  assert.equal(nextLineIndent("    //: 説明"), "        ");
+  assert.deepEqual(
+    globalThis.PopCornFormatter.findFunctionDefinitions("//:\n    (a) >> pop Hidden:\n(b) >> pop Shown:\n    b.").map((d) => d.name),
+    ["Shown"],
+  );
 }

@@ -72,10 +72,16 @@
       "action": {
         "indent": "indent"
       }
+    },
+    {
+      "beforeText": "^\\s*//:",
+      "action": {
+        "indent": "indent"
+      }
     }
   ],
   "indentationRules": {
-    "increaseIndentPattern": "^.*[^:]:\\s*(//.*)?$",
+    "increaseIndentPattern": "^(?:\\s*//:.*|.*[^:]:\\s*(//.*)?)$",
     "decreaseIndentPattern": "^\\s*(when\\b.*:|else\\s*:|Catch\\b.*:).*$"
   },
   "folding": {

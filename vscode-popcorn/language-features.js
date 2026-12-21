@@ -1133,10 +1133,18 @@ function formatDocument(text, indentSize = 4) {
     const brackets = [];    // 開いている括弧ごとに { ch: 括弧, line: 開いた行の番号 }
     const levelOf = openBrackets => new Set(openBrackets.map(bracket => bracket.line)).size;
 
-    let previousBlank = false;
+    let commentBlock = null;
+      let previousBlank = false;
 
     const formatted = rawLines.map((rawLine, lineIndex) => {
         const trimmed = rawLine.trim();
+        // `//:` の下の、字下げしたコメントの行は、`//:` の行からの字下げをそのまま保つ
+        if (commentBlock) {
+            const indentHere = rawLine.length - rawLine.trimStart().length;
+            if (!trimmed) { previousBlank = true; return ""; }
+            if (indentHere > commentBlock.base) return (commentBlock.out + rawLine.slice(commentBlock.base)).replace(/\s+$/, "");
+            commentBlock = null;
+        }
         if (!trimmed) {
             previousBlank = true;
             return "";
@@ -1190,6 +1198,7 @@ function formatDocument(text, indentSize = 4) {
         }
         const level = openBlocks + levelOf(visibleBrackets);
         const line = " ".repeat(level * indentSize) + normalizePipelineSpacing(trimmed, code);
+        if (trimmed.startsWith("//:")) commentBlock = { base: rawIndent, out: " ".repeat(level * indentSize) };
 
         if (!isCommentOnly) {
             let opened;
