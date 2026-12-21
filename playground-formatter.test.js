@@ -148,3 +148,31 @@ console.log("Playground formatter parity tests passed.");
   assert.ok(isBranchLine("    else:") && isBranchLine("Catch as e:") && !isBranchLine("x >> Map:"));
   console.log("Playground enter-indent tests passed.");
 }
+
+// Playground のホバーと補完で使う，関数の定義と説明の読み取り
+{
+  const { findFunctionDefinitions, functionSignature } = globalThis.PopCornFormatter;
+  const source = [
+    "// 条件に合うものだけ残す",
+    "// Keep に条件を書く",
+    "(xs, Keep) >> pop MyFilter:",
+    "    xs >> Filter Keep.",
+    "",
+    '("-" >> sep, [rest]) >> pop Join2:',
+    "    rest.",
+    "n >> pop Twice:",
+    "    n * 2.",
+    '"(a) >> pop Fake" >> s. // (b) >> pop Nope:',
+  ].join("\n");
+  const definitions = findFunctionDefinitions(source);
+  assert.deepEqual(definitions.map((definition) => definition.name), ["MyFilter", "Join2", "Twice"]);
+  assert.equal(definitions[0].doc, "条件に合うものだけ残す\nKeep に条件を書く");
+  assert.equal(definitions[0].line, 2);
+  assert.deepEqual(definitions[0].params.map((param) => param.process), [false, true]);
+  assert.equal(definitions[1].doc, "");
+  assert.equal(definitions[1].params[0].default, '"-"');
+  assert.equal(definitions[1].params[1].rest, true);
+  assert.equal(functionSignature(definitions[0]), "(xs, Keep) >> pop MyFilter");
+  assert.equal(functionSignature(definitions[1]), '("-" >> sep, [rest]) >> pop Join2');
+  assert.equal(functionSignature(definitions[2]), "n >> pop Twice");
+}

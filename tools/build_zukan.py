@@ -229,7 +229,7 @@ ENTRIES = {
     "UrlDecode": ("URL の書き方を戻す", "Decode from URLs", None, None),
     "EscapeHtml": ("HTML 用に安全にする", "Make safe for HTML", None, None),
     "Sha256": ("ハッシュ値", "SHA-256 hash", None, None),
-    "Uuid": ("世界にひとつの ID", "A unique ID", "null >> Uuid.", ("\"3f2b9c1e-…\" など", "e.g. \"3f2b9c1e-…\"")),
+    "Uuid": ("世界にひとつの ID", "A unique ID", "Uuid.", ("\"3f2b9c1e-…\" など", "e.g. \"3f2b9c1e-…\"")),
     "QueryString": ("URL の ? のうしろの形に", "To a query string", None, None),
     "ParseQuery": ("URL の ? のうしろを読む", "Read a query string", None, None),
     # 時間
@@ -448,7 +448,7 @@ UrlEncode | Str | - | Str
 UrlDecode | Str | - | Str
 EscapeHtml | Str | - | Str
 Sha256 | Str | - | Str
-Uuid | null | - | Str
+Uuid | - | - | Str
 QueryString | Dict | - | Str
 ParseQuery | Str | - | Dict
 Now | - | - | Dict

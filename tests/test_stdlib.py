@@ -104,7 +104,7 @@ def test_shuffle_and_sample_keep_the_values():
 
 
 def test_uuid_looks_like_a_uuid():
-    value = run_code("null >> Uuid.")
+    value = run_code("Uuid.")
     assert re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", value)
 
 

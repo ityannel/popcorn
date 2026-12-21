@@ -7,8 +7,9 @@ const { forEachBrace, leadingCloseCount } = require("./layout-view");
 
 const IDENTIFIER = /\b[a-z_][a-zA-Z0-9_]*\b/g;
 const PIPELINE_OPERATOR = />[?!]?>/g;
-const STREAM_BLOCK = /(?:>>\s*(Map|Filter|Count|Any|All|Reduce|Loop|Sort|SortDesc|Group|Fork|Update|Check|Try)|(Catch))\b/;
-const STREAM_ALIAS_PATTERN = /(?:>>\s*(?:Map|Filter|Count|Any|All|Reduce(?:\s*\([^)]*\))?|Loop|Sort|SortDesc|Group|Fork|Update|Check|Try)|Catch)\s+as\s+(?:([a-z_][a-zA-Z0-9_]*)|\(\s*([^)]+)\))/g;
+const STREAM_BLOCK = /(?:>>\s*(Map|Filter|Count|Any|All|Reduce|Loop|Sort|SortDesc|Group|Fork|Update|Check|Try)|(Catch)|^\s*(Check)(?=\s*(?::|as\b))|(?:>>|^|\})\s*(?!pop\b)([A-Z][a-zA-Z0-9_]*)(?=(?:\s*\([^)]*\))?(?:\s+as\s+(?:[a-z_][a-zA-Z0-9_]*|\([^)]*\)))?\s*[:{]))\b/;
+// ↑ 4 番目は、ユーザー関数に `:` のブロックで処理引数を渡す形（`xs >> MyFilter as x:`、先頭の `Each:`）
+const STREAM_ALIAS_PATTERN = /(?:>>\s*(?:Map|Filter|Count|Any|All|Reduce(?:\s*\([^)]*\))?|Loop|Sort|SortDesc|Group|Fork|Update|Check|Try)|Catch|(?:>>|^|\})\s*[A-Z][a-zA-Z0-9_]*(?:\s*\([^)]*\))?)\s+as\s+(?:([a-z_][a-zA-Z0-9_]*)|\(\s*([^)]+)\))/g;
 const RESERVED_WORDS = new Set([
     "and", "as", "else", "false", "in", "not", "null", "or", "pop", "true", "when"
 ]);
@@ -210,7 +211,7 @@ const STANDARD_FUNCTIONS = Object.freeze({
     UrlDecode: { description: "% 記号の書き方を、もとの文字に戻した Str を返します。例：\"a%20b%26c\" >> UrlDecode は \"a b&c\"。", output: "文字列" },
     EscapeHtml: { description: "< > & \" ' を、HTML の中で安全な書き方に替えた Str を返します。例：\"<b>&</b>\" >> EscapeHtml は \"&lt;b&gt;&amp;&lt;/b&gt;\"。", output: "文字列" },
     Sha256: { description: "UTF-8 にして SHA-256 を取った、16 進の Str（64 文字）を返します。例：\"abc\" >> Sha256 は \"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"。", output: "文字列" },
-    Uuid: { description: "ランダムな UUID（xxxxxxxx-xxxx-… の Str）を返します。外部効果あり（毎回ちがう）。例：null >> Uuid >> Length は 36。", output: "文字列" },
+    Uuid: { description: "ランダムな UUID（xxxxxxxx-xxxx-… の Str）を返します。外部効果あり（毎回ちがう）。例：Uuid >> Length は 36。", output: "文字列" },
     Capture: { description: "最初に合った部分の、かっこ ( ) の中身を Str の List で返します。かっこがなければ合った部分全体の 1 つ。合わなければ null。例：\"2026-11-27\" >> Capture(\"(\\\\d+)-(\\\\d+)-(\\\\d+)\") は [\"2026\", \"11\", \"27\"]。", output: "配列" },
     CaptureAll: { description: "合った部分すべてについて、かっこ ( ) の中身の List を並べた List を返します。例：\"a=1, b=2\" >> CaptureAll(\"(\\\\w)=(\\\\d)\") は [[\"a\", \"1\"], [\"b\", \"2\"]]。", output: "配列" },
     Log2: { description: "2 を底とする対数の Num を返します。0 以下は RuntimeError。例：8 >> Log2 は 3。", output: "数値" },
@@ -399,7 +400,7 @@ function describeBlockHeader(code) {
 
     const streamMatch = STREAM_BLOCK.exec(code);
     if (streamMatch) {
-        const name = streamMatch[1] || streamMatch[2];
+        const name = streamMatch[1] || streamMatch[2] || streamMatch[3] || streamMatch[4];
         const kind = ["Check", "Loop", "Try", "Catch"].includes(name) ? "control" : "stream";
         return { kind, name };
     }
@@ -643,7 +644,7 @@ function findPropertyAtOffset(text, offset) {
 }
 
 function streamContextFromHeader(code) {
-    const match = /(?:>>\s*(Map|Filter|Count|Any|All|Reduce|Loop|Sort|SortDesc|Group|Fork|Update|Check|Try)|(Catch))\b(?:\s*\([^)]*\))?(?:\s+as\s+(?:([a-z_][a-zA-Z0-9_]*)|\(\s*([^)]+)\)))?\s*\{/.exec(code);
+    const match = /(?:(?:>>|^|\})\s*(?!pop\b)([A-Z][a-zA-Z0-9_]*)|(Catch))\b(?:\s*\([^)]*\))?(?:\s+as\s+(?:([a-z_][a-zA-Z0-9_]*)|\(\s*([^)]+)\)))?\s*\{/.exec(code);
     if (!match) return undefined;
     const stream = match[1] || match[2];
     const paramText = match[3] || match[4] || "";
@@ -1238,26 +1239,89 @@ function maskedLines(text) {
     return lines;
 }
 
-/** `(a, Keep) >> pop Name:` の関数定義。大文字で始まる 2 番目以降の引数は処理引数 */
+/** `(a, Keep) >> pop Name:` の関数定義。大文字で始まる 2 番目以降の引数は処理引数。
+ *  `0 >> digits` は省略できる引数、`[rest]` は残りの値をまとめた List。
+ *  定義のすぐ上の `//` のコメントは、その関数の説明（doc）になる */
 function findFunctionDefinitions(text) {
     const definitions = [];
+    const rawLines = text.split("\n");
     for (const { code, lineNumber, lineStart } of maskedLines(text)) {
-        const match = /^\s*(?:(\([^)]*\)|[a-z_][a-zA-Z0-9_]*)\s*>>\s*)?pop\s+([A-Z][a-zA-Z0-9_]*)/.exec(code);
+        const head = /^\s*/.exec(code)[0].length;
+        let parameterText = "";
+        let rest = code.slice(head);
+        if (rest.startsWith("(")) {
+            let depth = 0;
+            let close = -1;
+            for (let i = 0; i < rest.length; i += 1) {
+                if (rest[i] === "(") depth += 1;
+                else if (rest[i] === ")") {
+                    depth -= 1;
+                    if (depth === 0) { close = i; break; }
+                }
+            }
+            if (close < 0) continue;
+            parameterText = rest.slice(1, close);
+            rest = rest.slice(close + 1);
+            const arrow = /^\s*>>\s*/.exec(rest);
+            if (!arrow) continue;
+            rest = rest.slice(arrow[0].length);
+        } else {
+            const single = /^[a-z_][a-zA-Z0-9_]*\s*>>\s*/.exec(rest);
+            if (single) {
+                parameterText = single[0].replace(/\s*>>\s*$/, "");
+                rest = rest.slice(single[0].length);
+            }
+        }
+        const match = /^pop\s+([A-Z][a-zA-Z0-9_]*)/.exec(rest);
         if (!match) continue;
-        const parameterText = (match[1] || "").replace(/^\(|\)$/g, "");
-        const params = parameterText.split(",").map(part => part.trim()).filter(Boolean).map((name, index) => ({
-            name,
-            process: index > 0 && /^[A-Z]/.test(name)
-        }));
+        const params = splitTopLevel(parameterText).map((part, index) => {
+            const restParam = /^\[\s*([a-z_][a-zA-Z0-9_]*)\s*\]$/.exec(part);
+            if (restParam) return { name: restParam[1], process: false, rest: true, label: part };
+            const withDefault = /^(.*?)\s*>>\s*([A-Za-z_][a-zA-Z0-9_]*)$/.exec(part);
+            const name = withDefault ? withDefault[2] : part;
+            return {
+                name,
+                process: index > 0 && /^[A-Z]/.test(name),
+                default: withDefault ? withDefault[1] : undefined,
+                label: part
+            };
+        });
+        const doc = [];
+        for (let above = lineNumber - 1; above >= 0; above -= 1) {
+            const comment = /^\s*\/\/\s?(.*)$/.exec(rawLines[above] || "");
+            if (!comment) break;
+            doc.unshift(comment[1]);
+        }
+        const nameOffset = code.length - rest.length + match[0].length - match[1].length;
         definitions.push({
-            name: match[2],
+            name: match[1],
             params,
+            doc: doc.join("\n").trim(),
             line: lineNumber,
-            start: lineStart + match.index + match[0].length - match[2].length,
-            length: match[2].length
+            start: lineStart + nameOffset,
+            length: match[1].length
         });
     }
     return definitions;
+}
+
+/** 丸括弧・角括弧の外の `,` で分ける */
+function splitTopLevel(text) {
+    const parts = [];
+    let depth = 0;
+    let current = "";
+    for (const char of text) {
+        if (char === "(" || char === "[" || char === "{") depth += 1;
+        if (char === ")" || char === "]" || char === "}") depth -= 1;
+        if (char === "," && depth === 0) {
+            parts.push(current.trim());
+            current = "";
+            continue;
+        }
+        current += char;
+    }
+    if (current.trim()) parts.push(current.trim());
+    return parts;
 }
 
 function editDistance(left, right) {
@@ -1481,8 +1545,8 @@ function completionItems(text, offset) {
             : { label: param.name, kind: "variable", detail: `${enclosing.name} の引数` });
     }
     for (const definition of functions) {
-        const params = definition.params.map(param => param.name).join(", ");
-        add({ label: definition.name, kind: "user-function", detail: `(${params}) >> pop ${definition.name}`, documentation: "このファイルで定義した関数です。" });
+        const params = definition.params.map(param => param.label || param.name).join(", ");
+        add({ label: definition.name, kind: "user-function", detail: `(${params}) >> pop ${definition.name}`, documentation: definition.doc || "このファイルで定義した関数です。" });
     }
     for (const [name, standard] of Object.entries(STANDARD_FUNCTIONS)) {
         add({

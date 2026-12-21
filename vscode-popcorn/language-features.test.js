@@ -213,3 +213,37 @@ assert.strictEqual(
     1,
     "a bare @ outside a call is still reported"
 );
+
+// ユーザー関数: 省略できる引数・[rest]・ブロック引数・説明のコメント
+{
+    const features = require("./language-features");
+    const text = [
+        "// 小数を digits 桁に丸める",
+        "(x, 0 >> digits) >> pop RoundTo:",
+        "    x >> Round(digits)",
+        "(first, [rest]) >> pop Total:",
+        "    first + (rest >> Sum)",
+        "(xs, (xs >> Length) >> n, @ >> Key) >> pop Firsts:",
+        "    xs >> Take(n) >> Sort Key",
+        "(xs, Keep) >> pop MyFilter:",
+        "    xs >> Filter Keep",
+        "[1, 2, 3] >> MyFilter as item:",
+        "    item > 1",
+        ">> big.",
+        "[1, 2] >> MyFilter:",
+        "    @ > 1",
+        ">> big2.",
+        "big >> Display.",
+        "big2 >> Display."
+    ].join("\n");
+    const definitions = features.findFunctionDefinitions(text);
+    const roundTo = definitions.find(definition => definition.name === "RoundTo");
+    assert.strictEqual(roundTo.doc, "小数を digits 桁に丸める");
+    assert.deepStrictEqual(roundTo.params.map(param => param.name), ["x", "digits"]);
+    assert.strictEqual(roundTo.params[1].default, "0");
+    const total = definitions.find(definition => definition.name === "Total");
+    assert.strictEqual(total.params[1].rest, true);
+    const firsts = definitions.find(definition => definition.name === "Firsts");
+    assert.deepStrictEqual(firsts.params.map(param => [param.name, param.process]), [["xs", false], ["n", false], ["Key", true]]);
+    assert.deepStrictEqual(features.analyzeDocument(text), []);
+}

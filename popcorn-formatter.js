@@ -203,5 +203,97 @@
     return /^\s*(?:else\s*:|Catch\b|when\b.*:)/.test(line);
   }
 
-  return Object.freeze({ formatDocument, hasOldCheckSyntax, migrateOldCheckSyntax, nextLineIndent, isBranchLine });
+  // 丸括弧・角括弧・波括弧の外の `,` で分ける（位置も返す）
+  function splitTopLevel(code, raw) {
+    const parts = [];
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index <= code.length; index += 1) {
+      const char = code[index];
+      if (char === "(" || char === "[" || char === "{") depth += 1;
+      if (char === ")" || char === "]" || char === "}") depth -= 1;
+      if (index === code.length || (char === "," && depth === 0)) {
+        const text = raw.slice(start, index).trim();
+        if (text) parts.push({ code: code.slice(start, index).trim(), text });
+        start = index + 1;
+      }
+    }
+    return parts;
+  }
+
+  // `(引数) >> pop Name:` の定義と，そのすぐ上の `//` の行（説明）を集める。
+  // VS Code 拡張の findFunctionDefinitions と同じ読み方をする。
+  function findFunctionDefinitions(text) {
+    const definitions = [];
+    const lines = String(text).split(/\r?\n/);
+    lines.forEach((raw, lineNumber) => {
+      const code = maskNonCode(raw);
+      const head = /^\s*/.exec(code)[0].length;
+      let paramCode = "";
+      let paramRaw = "";
+      let rest = code.slice(head);
+      if (rest.startsWith("(")) {
+        let depth = 0;
+        let close = -1;
+        for (let index = 0; index < rest.length; index += 1) {
+          if (rest[index] === "(") depth += 1;
+          else if (rest[index] === ")") {
+            depth -= 1;
+            if (depth === 0) { close = index; break; }
+          }
+        }
+        if (close < 0) return;
+        paramCode = rest.slice(1, close);
+        paramRaw = raw.slice(head + 1, head + close);
+        rest = rest.slice(close + 1);
+        const arrow = /^\s*>>\s*/.exec(rest);
+        if (!arrow) return;
+        rest = rest.slice(arrow[0].length);
+      } else {
+        const single = /^([a-z_][a-zA-Z0-9_]*)\s*>>\s*/.exec(rest);
+        if (single) {
+          paramCode = single[1];
+          paramRaw = single[1];
+          rest = rest.slice(single[0].length);
+        }
+      }
+      const match = /^pop\s+([A-Z][a-zA-Z0-9_]*)/.exec(rest);
+      if (!match) return;
+      const params = splitTopLevel(paramCode, paramRaw).map((part, index) => {
+        const restParam = /^\[\s*([a-z_][a-zA-Z0-9_]*)\s*\]$/.exec(part.code);
+        if (restParam) return { name: restParam[1], process: false, rest: true, label: part.text };
+        const withDefault = /^(.*?)\s*>>\s*([A-Za-z_][a-zA-Z0-9_]*)$/.exec(part.code);
+        const name = withDefault ? withDefault[2] : part.code;
+        return {
+          name,
+          process: index > 0 && /^[A-Z]/.test(name),
+          default: withDefault ? part.text.replace(/\s*>>\s*[A-Za-z_][a-zA-Z0-9_]*$/, "") : undefined,
+          label: part.text,
+        };
+      });
+      const doc = [];
+      for (let above = lineNumber - 1; above >= 0; above -= 1) {
+        const comment = /^\s*\/\/\s?(.*)$/.exec(lines[above] || "");
+        if (!comment) break;
+        doc.unshift(comment[1]);
+      }
+      definitions.push({
+        name: match[1],
+        params,
+        doc: doc.join("\n").trim(),
+        line: lineNumber,
+        column: code.length - rest.length + match[0].length - match[1].length,
+      });
+    });
+    return definitions;
+  }
+
+  function functionSignature(definition) {
+    const params = definition.params.map((param) => param.label || param.name);
+    if (!params.length) return `pop ${definition.name}`;
+    if (params.length === 1 && !/[\s>[(]/.test(params[0])) return `${params[0]} >> pop ${definition.name}`;
+    return `(${params.join(", ")}) >> pop ${definition.name}`;
+  }
+
+  return Object.freeze({ formatDocument, hasOldCheckSyntax, migrateOldCheckSyntax, nextLineIndent, isBranchLine, findFunctionDefinitions, functionSignature });
 });

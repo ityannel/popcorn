@@ -106,3 +106,21 @@ for (const [input, expected] of [
 ]) {
   assert.equal(localizeError(input), expected);
 }
+
+// ユーザー関数の引数（省略できる引数・[rest]・ブロック引数）
+assert.equal(
+  localizeError("RuntimeError: Function 'R' expects 1 to 2 values, got 3"),
+  "実行時エラー: 関数「R」には値を 1〜2 個渡します（3 個渡されました）。",
+);
+assert.equal(
+  localizeError("RuntimeError: Function 'F' expects 2 values, got 1"),
+  "実行時エラー: 関数「F」には値を 2 個渡します（1 個渡されました）。",
+);
+assert.equal(
+  localizeError("TypeError: 'Sum' does not take a ':' block"),
+  "型エラー: 「Sum」には「:」のブロックを渡せません。",
+);
+assert.equal(
+  localizeError("SyntaxError: '[r]' must be the last parameter at line 1, column 1"),
+  "文法エラー: 「[r]」は、いちばん最後の引数にします。（1行目）",
+);

@@ -86,9 +86,17 @@ class ExpressionNode(ASTNode):
 
 
 @dataclass
+class BlockArgNode(ASTNode):
+    """ユーザー関数に `:` のブロックで渡す処理引数（`xs >> MyFilter as x: …`）。"""
+    aliases: List[str]
+    block: "BlockNode"
+
+
+@dataclass
 class FunctionCallNode(ASTNode):
     name: str
     args: Optional[List[ASTNode]] = None
+    block_arg: Optional[BlockArgNode] = None
 
 
 @dataclass
@@ -180,6 +188,8 @@ class BreakNode(ASTNode):
 class ParamDef:
     type_name: str
     name: str
+    default: Optional[Any] = None   # 省略したときの値（`0 >> digits`）。処理引数なら式
+    rest: bool = False              # `[rest]`: 残りの値をまとめた List
 
 
 @dataclass
