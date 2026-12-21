@@ -228,7 +228,7 @@
     { id: "run.problems", label: "問題を表示", group: "実行", key: isMac ? "⇧⌘M" : "Ctrl+Shift+M", run: () => app.showPanel("diagnostics") },
     { id: "help.spec", label: "仕様書を開く", group: "ヘルプ", run: () => app.openFile(app.specFile) },
     { id: "help.site", label: "PopCorn のサイトを開く", group: "ヘルプ", run: () => { location.href = "../"; } },
-    { id: "help.github", label: "GitHub を開く", group: "ヘルプ", run: () => window.open("https://github.com/ityannel/poppop", "_blank", "noopener") },
+    { id: "help.github", label: "GitHub を開く", group: "ヘルプ", run: () => window.open("https://github.com/ityannel/popcorn", "_blank", "noopener") },
   ];
   const byId = Object.fromEntries(commands.map((c) => [c.id, c]));
   const cmd = (id, extra = {}) => ({ ...byId[id], ...extra });

@@ -29,9 +29,9 @@ dev = [
 popcorn = "popcorn_lang.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/ityannel/poppop"
-Repository = "https://github.com/ityannel/poppop"
-Issues = "https://github.com/ityannel/poppop/issues"
+Homepage = "https://github.com/ityannel/popcorn"
+Repository = "https://github.com/ityannel/popcorn"
+Issues = "https://github.com/ityannel/popcorn/issues"
 
 [tool.setuptools.packages.find]
 include = ["popcorn_lang*"]
