@@ -40,7 +40,7 @@ doubled >> Display.`;
 
   const elements = Object.fromEntries(
     [
-      "runtimeStatus", "appStatus", "runButton", "stopButton",
+      "runtimeStatus", "appStatus", "runButton", "stopButton", "closeAllTabsButton",
       "runFeedback",
       "formatButton", "copyCodeButton", "downloadButton", "fileInput",
       "loadFileButton", "shareButton", "decreaseFontButton", "increaseFontButton",
@@ -686,6 +686,8 @@ doubled >> Display.`;
   function setDirty(on) {
     const tab = [...elements.editorTabs.querySelectorAll("[data-tab]")].find((el) => el.dataset.tab === activeFile);
     tab?.classList.toggle("dirty", on);
+    const close = tab?.querySelector(".etab-close");
+    if (close) close.dataset.tip = on ? "保存していない変更があります（すぐに自動で保存します）" : "閉じる";
   }
 
   function onSourceChanged() {
@@ -3012,7 +3014,7 @@ doubled >> Display.`;
     elements.editorTabs.innerHTML = openTabs.map((path) => {
       const on = path === activeFile;
       const hint = counts[baseOf(path)] > 1 && parentOf(path) ? `<small>${escapeHtml(parentOf(path))}</small>` : "";
-      return `<div class="etab${on ? " active" : ""}" role="tab" aria-selected="${on}" draggable="true" title="${escapeHtml(path)}" data-tab="${escapeHtml(path)}"><span class="etab-icon" data-kind="${fileKind(path)}" aria-hidden="true"></span><span class="etab-name">${escapeHtml(baseOf(path))}</span>${hint}<button type="button" class="etab-close" data-close="${escapeHtml(path)}" aria-label="${escapeHtml(baseOf(path))} を閉じる">${PopIcons.icon("close")}</button></div>`;
+      return `<div class="etab${on ? " active" : ""}" role="tab" aria-selected="${on}" draggable="true" title="${escapeHtml(path)}" data-tab="${escapeHtml(path)}"><span class="etab-name">${escapeHtml(baseOf(path))}</span>${hint}<button type="button" class="etab-close" data-close="${escapeHtml(path)}" aria-label="${escapeHtml(baseOf(path))} を閉じる">${PopIcons.icon("close")}</button></div>`;
     }).join("");
     renderBreadcrumbs();
     elements.editorTabs.querySelector(".etab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -3774,6 +3776,7 @@ doubled >> Display.`;
   function bindEvents() {
     elements.runButton.addEventListener("click", startRun);
     elements.stopButton.addEventListener("click", stopRun);
+    elements.closeAllTabsButton?.addEventListener("click", () => closeTabs(() => false));
     elements.formatButton.addEventListener("click", formatSource);
     elements.copyCodeButton.addEventListener("click", () =>
       copyText(getSource(), "コードをコピーしました"));
