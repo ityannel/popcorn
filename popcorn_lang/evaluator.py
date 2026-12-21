@@ -53,13 +53,27 @@ class PopCornError(EvaluatorError):
 
 
 class ProcessArgument:
-    """処理引数として渡された、まだ計算していない式と、それを書いた場所の環境。"""
+    """処理引数として渡された、まだ計算していない式（または `:` のブロック）と、それを書いた場所の環境。
 
-    __slots__ = ("expr", "env")
+    `aliases` は、ブロックで渡したときの `as` の名前。`origin` は、ブロックの中の
+    `Return` / `Break` を、ブロックを書いた側まで運ぶための目印。
+    """
 
-    def __init__(self, expr, env):
+    __slots__ = ("expr", "env", "aliases", "origin")
+
+    def __init__(self, expr, env, aliases=None, origin=None):
         self.expr = expr
         self.env = env
+        self.aliases = aliases or []
+        self.origin = origin
+
+
+class _CarriedJump(BaseException):
+    """ブロック引数の中の `Return` / `Break`。呼ばれた関数を素通りして、ブロックを書いた側で元に戻す。"""
+
+    def __init__(self, origin, jump):
+        self.origin = origin
+        self.jump = jump
 
 
 class ReturnException(BaseException):
@@ -190,6 +204,18 @@ def _contains_value(target: Any, item: Any) -> bool:
         return item in target
     raise PopCornError("TypeError", "Contains/in requires List, Dict, or Str")
 
+
+
+def _section_call(stmt):
+    """`Name:` / `Name as x:` の節なら、その FunctionCallNode を返す。"""
+    if not isinstance(stmt, Pipeline) or len(stmt.nodes) != 2 or stmt.ops != [">>"]:
+        return None
+    head, call = stmt.nodes
+    if not isinstance(head, ImplicitVariableNode) or not isinstance(call, FunctionCallNode):
+        return None
+    if call.block_arg is None or call.args:
+        return None
+    return call
 
 def _bind_aliases(env: Environment, alias_names: list[str], value: Any) -> None:
     if not alias_names:
@@ -815,13 +841,20 @@ class Evaluator:
 
         # 0. 処理引数として受け取った式（関数の中で `x >> Keep` のように呼ぶ）
         if isinstance(function_entry, ProcessArgument):
-            if node.args:
+            if node.args or node.block_arg:
                 raise PopCornError(
                     "RuntimeError", f"Process parameter '{name}' does not take extra arguments"
                 )
             arg_env = Environment(parent=function_entry.env)
             arg_env.set_current(left_val)
-            return await self.eval(function_entry.expr, arg_env)
+            if function_entry.aliases:
+                _bind_aliases(arg_env, function_entry.aliases, left_val)
+            if function_entry.origin is None:
+                return await self.eval(function_entry.expr, arg_env)
+            try:
+                return await self.eval(function_entry.expr, arg_env)
+            except (ReturnException, BreakException) as jump:
+                raise _CarriedJump(function_entry.origin, jump) from None
 
         process_positions = set()
         if function_entry:
@@ -864,36 +897,8 @@ class Evaluator:
             call_env.function_scope = True
             call_env.set_current(current)
 
-            n_params = len(func_def.params)
-            if n_params == 1:
-                if isinstance(current, tuple):
-                    raise PopCornError(
-                        "RuntimeError",
-                        f"Function '{name}' expects 1 value, got {len(current)}",
-                    )
-                call_env.set_var(func_def.params[0].name, current)
-            elif n_params > 1:
-                if not isinstance(current, tuple):
-                    raise PopCornError(
-                        "RuntimeError",
-                        f"Function '{name}' expects {n_params} values, got 1",
-                    )
-                if len(current) != n_params:
-                    raise PopCornError(
-                        "RuntimeError",
-                        f"Function '{name}' expects {n_params} values, got {len(current)}",
-                    )
-                for param, arg_val in zip(func_def.params, current):
-                    if param.type_name == "process":
-                        if not isinstance(arg_val, ProcessArgument):
-                            raise PopCornError(
-                                "TypeError",
-                                f"Pass '{param.name}' of '{name}' in parentheses: '>> {name}(…)'",
-                            )
-                        call_env.set_function(param.name, arg_val)
-                    else:
-                        call_env.set_var(param.name, arg_val)
-
+            origin = object()
+            await self._bind_params(name, func_def.params, current, node, env, call_env, origin)
             if self.call_depth >= MAX_CALL_DEPTH:
                 raise _too_deep_error()
             self.call_depth += 1
@@ -901,6 +906,11 @@ class Evaluator:
                 return await self.eval_BlockNode(func_def.block, call_env)
             except ReturnException as exc:
                 return exc.value
+            except _CarriedJump as carried:
+                # ブロック引数の中の Return / Break は、ブロックを書いた側の関数や Loop を抜ける
+                if carried.origin is origin:
+                    raise carried.jump from None
+                raise
             except RecursionError:
                 # Python のほうが先に限界に来たとき（Playground など）も、PopCorn のエラーにする
                 raise _too_deep_error() from None
@@ -909,6 +919,11 @@ class Evaluator:
 
         # 2. Built-in functions
         from .pop_builtins import BUILTIN_REGISTRY
+
+        if node.block_arg is not None and name in BUILTIN_REGISTRY:
+            raise PopCornError(
+                "TypeError", f"'{name}' does not take a ':' block"
+            )
 
         if name in BUILTIN_REGISTRY:
             try:
@@ -924,6 +939,110 @@ class Evaluator:
             return res
 
         raise PopCornError("NameError", f"Function '{name}' is not defined.")
+
+    async def _bind_params(self, name, params, current, node, caller_env, call_env, origin):
+        """呼び出しの値を、引数に結び付ける（省略できる引数、`[rest]`、`:` のブロック）。"""
+        if not params:
+            if node.block_arg is not None:
+                raise PopCornError("TypeError", f"'{name}' has no process parameter to take a ':' block")
+            return
+        has_rest = params[-1].rest
+        fixed = params[:-1] if has_rest else params
+        if len(params) == 1 and not has_rest:
+            positional = [current]
+            if isinstance(current, tuple):
+                raise PopCornError(
+                    "RuntimeError", f"Function '{name}' expects 1 value, got {len(current)}"
+                )
+        else:
+            positional = list(current) if isinstance(current, tuple) else [current]
+
+        named: dict = {}
+        if node.block_arg is not None:
+            open_procs = [
+                p for i, p in enumerate(fixed)
+                if p.type_name == "process" and i >= len(positional)
+            ]
+            if not open_procs:
+                raise PopCornError(
+                    "TypeError", f"'{name}' has no process parameter left to take a ':' block"
+                )
+            named = self._split_block_arg(node.block_arg, open_procs, caller_env, origin)
+
+        def count_error():
+            low = sum(1 for p in fixed if p.default is None and p.name not in named)
+            if has_rest:
+                expect = f"at least {low} values"
+            elif low == len(fixed):
+                expect = f"{low} value" + ("" if low == 1 else "s")
+            else:
+                expect = f"{low} to {len(fixed)} values"
+            return PopCornError(
+                "RuntimeError", f"Function '{name}' expects {expect}, got {len(positional)}"
+            )
+
+        if not has_rest and len(positional) > len(fixed):
+            raise count_error()
+        for index, param in enumerate(fixed):
+            if index < len(positional):
+                value = positional[index]
+                if param.name in named:
+                    raise PopCornError(
+                        "TypeError", f"'{param.name}' of '{name}' is given twice (in parentheses and as a block)"
+                    )
+            elif param.name in named:
+                value = named[param.name]
+            elif param.default is not None:
+                if param.type_name == "process":
+                    value = ProcessArgument(param.default, call_env)
+                else:
+                    # 既定値の式の中では、前の引数の名前が使える。`@` は流れてきた値（1 番目の引数）
+                    default_env = Environment(parent=call_env)
+                    default_env.set_current(positional[0])
+                    value = await self.eval(param.default, default_env)
+            else:
+                raise count_error()
+            if param.type_name == "process":
+                if not isinstance(value, ProcessArgument):
+                    raise PopCornError(
+                        "TypeError",
+                        f"Pass '{param.name}' of '{name}' in parentheses: '>> {name}(…)'",
+                    )
+                call_env.set_function(param.name, value)
+            else:
+                if isinstance(value, ProcessArgument):
+                    raise PopCornError(
+                        "TypeError", f"'{param.name}' of '{name}' is a value, not a process"
+                    )
+                call_env.set_var(param.name, value)
+        if has_rest:
+            rest = positional[len(fixed):]
+            if any(isinstance(v, ProcessArgument) for v in rest):
+                raise PopCornError("TypeError", f"'[{params[-1].name}]' of '{name}' takes values")
+            call_env.set_var(params[-1].name, list(rest))
+
+    def _split_block_arg(self, block_arg, open_procs, env, origin) -> dict:
+        """`:` のブロックを、処理引数に分ける。
+
+        ブロックの文がすべて `名前:`（その関数の、まだ値のない処理引数の名前）なら、名前ごとの節。
+        そうでなければ、ブロック全体が、最初のまだ値のない処理引数になる。
+        """
+        names = {p.name for p in open_procs}
+        sections = {}
+        for stmt in block_arg.block.pipelines:
+            call = _section_call(stmt)
+            if call is None or call.name not in names or call.name in sections:
+                sections = None
+                break
+            sections[call.name] = call
+        if sections and not block_arg.aliases:
+            return {
+                key: ProcessArgument(call.block_arg.block, env, call.block_arg.aliases, origin)
+                for key, call in sections.items()
+            }
+        return {
+            open_procs[0].name: ProcessArgument(block_arg.block, env, block_arg.aliases, origin)
+        }
 
     async def eval_ArgumentListNode(self, node: ArgumentListNode, env: Environment):
         res = []

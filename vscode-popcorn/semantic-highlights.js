@@ -8,7 +8,8 @@ const VARIABLE_IDENTIFIER = /\b[a-z_][a-zA-Z0-9_]*\b/g;
 const PIPELINE_OPERATOR = />[?!]?>/g;
 // 式渡し `Map (…)` の丸括弧（複数行にまたがってもよい）。Reduce(初期値) の中の @ も、流れてきた List
 const EXPRESSION_BODY_OPEN = />>\s*(?:Map|Filter|Count|Any|All|Sort|SortDesc|Group|Reduce)(?:\s+as\s+(?:[a-z_][a-zA-Z0-9_]*|\([^)]*\)))?\s*\(/g;
-const IMPLICIT_SCOPE_HEADER = /(?:>>\s*(?:Map|Filter|Count|Any|All|Reduce|Loop|Sort|SortDesc|Group|Fork|Update|Check|Try)|Catch)\b[^\r\n]*\{/;
+// 標準のブロック処理と、ユーザー関数に `:` のブロックで処理引数を渡す形（`xs >> MyFilter as x:`、先頭の `Each:`、節の `Fallback:`）
+const IMPLICIT_SCOPE_HEADER = /(?:(?:>>|^|\})\s*[A-Z][a-zA-Z0-9_]*|Catch)\b[^\r\n]*\{/;
 
 function scanLines(text, callback) {
     const lines = text.split("\n");

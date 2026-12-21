@@ -611,7 +611,7 @@ function activate(context) {
             const process = processInfoAtOffset(text, offset);
             if (process) {
                 const definition = process.definition;
-                const signature = `(${definition.params.map(param => param.name).join(', ')}) >> pop ${definition.name}`;
+                const signature = `(${definition.params.map(param => param.label || param.name).join(', ')}) >> pop ${definition.name}`;
                 const processParams = definition.params.filter(param => param.process).map(param => `\`${param.name}\``);
                 const lines = process.kind === 'process-parameter'
                     ? [
@@ -621,8 +621,9 @@ function activate(context) {
                     ]
                     : [
                         `\`${signature}\``,
+                        definition.doc || '',
                         `${definition.line + 1} 行目で定義した関数です。`,
-                        processParams.length ? `処理引数: ${processParams.join('、')}（丸括弧に式を書いて渡します）` : ''
+                        processParams.length ? `処理引数: ${processParams.join('、')}（丸括弧に式を書くか、\`:\` のブロックで渡します）` : ''
                     ];
                 return new vscode.Hover(markdownLines(lines), new vscode.Range(
                     document.positionAt(process.token.start),

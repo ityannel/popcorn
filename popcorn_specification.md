@@ -475,7 +475,7 @@ Break when i >= n.                       // @ >> Break when …
 
 * ブロックの中や関数の中では、`@` は、そのブロックや関数が受け取った入力値です。プログラムの最初の `@` は `null` です。
 * `Map`、`Filter`、`Count`、`Any`、`All`、`Reduce`、`Sort`、`SortDesc`、`Group`、`Fork`、`Update`、`Loop`、`Try`、`Catch` のように、ブロックが必要な処理は、この書き方では使えません。`>>` の右側に、ブロックつきで書きます（書くと「`>>` の右側で呼び出してください」というエラーです）。
-* `Check` だけは、文やパイプラインの先頭に `Check:`（`Check as 名前:`）と書けます。`@ >> Check:` と同じ意味です。条件が外の名前だけを使うときに、流す値を書かずに済みます（10章）。式の途中（`1 + Check: …`）には書けません。
+* `Check` と、`:` のブロックを受け取るユーザー関数（13章「処理引数を `:` のブロックで渡す」）は、文やパイプラインの先頭に `Check:`、`Each as x:` のように書けます。`@ >> Check:` と同じ意味です。流す値がいらないときに、書かずに済みます（10章）。式の途中（`1 + Check: …`）には書けません。
 * 入力が必要な処理の、値の書き忘れ（たとえば `Display.`）は、構文エラーにならず、`@` を入力にして実行されます。プログラムの最初で `Display.` と書くと、`null` を表示します。入力が必要な処理は、`>>` で入力を見せて書くことをおすすめします（付録 A）。
 
 ### 条件付き実行（後置 `when`）
@@ -530,10 +530,12 @@ Statement          = Pipeline [ "when" Expression ] "." | BlockTerminatedPipelin
 BlockTailStatement = Pipeline [ "when" Expression ] [ "." ] | BlockTerminatedPipeline .
 Block              = { Statement } [ BlockTailStatement ] .
 
-Pipeline           = ( Expression | CheckBlock ) { ( ">>" | ">?>" ) PipelineStage | ">!>" Expression } .
-                     (* 先頭の CheckBlock は "@" ">>" CheckBlock と同じ *)
-PipelineStage      = ProcessCall | Binding | StreamBlock .
+Pipeline           = ( Expression | CheckBlock | BlockCall ) { ( ">>" | ">?>" ) PipelineStage | ">!>" Expression } .
+                     (* 先頭の CheckBlock・BlockCall は "@" ">>" のあとに書いたのと同じ *)
+PipelineStage      = BlockCall | ProcessCall | Binding | StreamBlock .
 ProcessCall        = ProcessName [ "(" ArgumentList ")" ] .
+BlockCall          = ProcessName [ "(" ArgumentList ")" ] [ AliasClause ] Body .
+                     (* ユーザー関数に、処理引数を ":" のブロックで渡す。13章 *)
 ArgumentList       = Pipeline { "," Pipeline } [ "," ] .
 Binding            = VariableName | "(" VariableName "," VariableName
                      { "," VariableName } ")" .
@@ -584,8 +586,10 @@ TryBlock           = "Try" [ AliasClause ] Body
 
 FunctionDefinition = [ ParameterList ">>" ] "pop" ProcessName Body .
 UseStatement       = StringLiteral ">>" "Use" [ "(" ProcessName { "," ProcessName } [ "," ] ")" ] "." .
-ParameterList      = "(" VariableName { "," ( VariableName | ProcessName ) } ")" .
-                     (* 2 番目以降の大文字の名前は処理引数。13章「処理引数」を参照 *)
+ParameterList      = "(" VariableName { "," Parameter } [ "," "[" VariableName "]" ] ")" .
+Parameter          = VariableName | ProcessName | Expression ">>" ( VariableName | ProcessName ) .
+                     (* 2 番目以降の大文字の名前は処理引数。`既定値 >> 名前` は省略できる引数、
+                        `[名前]` は残りの値をまとめた List。13章を参照 *)
 
 Expression         = OrExpr .
 OrExpr             = AndExpr { "or" AndExpr } .
@@ -1240,9 +1244,111 @@ Check:
 ```
 
 * 処理引数の式は、それを書いた場所の変数を見ます（`3 >> k.` のあとの `Fold(0, @[0] + @[1] * k)` では、`k` は 3）。
-* 処理引数は丸括弧の補助引数でだけ渡せます。値リスト `(xs, 5) >> MyFilter` のように、計算済みの値を渡すと `TypeError` です。
+* 処理引数は、丸括弧の補助引数か、`:` のブロック（次の節）で渡します。値リスト `(xs, 5) >> MyFilter` のように、計算済みの値を渡すと `TypeError` です。
 * 処理引数は補助引数をとりません（`x >> Keep(1)` は `RuntimeError`）。
 * 1 番目の引数（流れてくる値）は、処理引数にできません。`Map`、`Check`、`Return` などの名前も使えません。
+
+### 処理引数を `:` のブロックで渡す
+
+`Map` や `Filter` と同じように、自分の関数にも `:` のブロックを渡せます。ブロックは、まだ値の決まっていない処理引数（丸括弧で渡さなかった、大文字の引数）になります。`as` で付けた名前は、そのブロックの中だけで使えます。値リストや `List` が来るときは、`as (a, b)` で分けられます。
+
+```
+(xs, Keep) >> pop MyFilter:
+    xs >> Filter Keep
+
+[1, 2, 3, 4] >> MyFilter as x:      // Filter as x: と同じ形
+    x > 2
+>> big.                              // [3, 4]
+
+[1, 2, 3, 4] >> MyFilter(@ > 2) >> big2.   // 丸括弧で渡しても同じ
+```
+
+* ブロックは、呼ばれるたびに、そのときの入力を `@`（と `as` の名前）にして計算します。中から見えるのは、ブロックを書いた場所の名前です。
+* 文やパイプラインの先頭にも書けます（`Each as x: …` は `@ >> Each as x: …`）。先頭に書いたときだけは、`Check` の分岐と同じく、`:` と同じ行に本体を書けます。
+* 標準処理（`Sum` など）にブロックを渡すと `TypeError` です。値の決まっていない処理引数が残っていない関数に渡しても `TypeError` です。
+
+### 複数の処理引数を、名前ごとの節で渡す
+
+値の決まっていない処理引数が 2 つ以上あるときは、ブロックの中を、処理引数の名前ごとの**節**（`名前:`）に分けて書きます。`Check` の `when` / `else` や、`Try` / `Catch` と同じ形の処理を作れます。節の順番は自由で、節にも `as` を付けられます。
+
+```
+(x, Body, Fallback) >> pop Attempt:
+    x >> Try:
+        Body.
+    Catch as err:
+        err >> Fallback.
+
+"12" >> Attempt:
+    Body:
+        @ >> Num
+    Fallback as e:
+        "読めません（{e::type}）"
+>> n.                                // 12
+```
+
+* ブロックの文が、すべて、その関数のまだ値の決まっていない処理引数の名前の節（`名前:` / `名前 as x:`）のときだけ、節として分けます。そうでなければ、ブロック全体を、最初のまだ値の決まっていない処理引数として渡します。
+* 既定値のない処理引数の節を書き忘れると、引数の数が合わないので `RuntimeError` です。
+
+### 省略できる引数（`既定値 >> 名前`）
+
+引数を `既定値 >> 名前` と書くと、呼ぶ側が省いたときに、その値が入ります（束縛と同じく、値が名前に流れこむ向きです）。省略できる引数は、ほかの値の引数よりうしろに書きます。
+
+```
+(x, 0 >> digits) >> pop RoundTo:
+    x >> Round(digits)
+
+3.14159 >> RoundTo >> a.             // 3
+3.14159 >> RoundTo(2) >> b.          // 3.14
+
+(xs, (xs >> Length) >> n) >> pop Firsts:   // 前の引数を使える
+    xs >> Take(n)
+```
+
+* 既定値の式は、呼ばれたときに計算します。前の引数の名前を使えます。式の中の `@` は、流れてきた値（1 番目の引数）です。
+* 処理引数にも既定値を付けられます。`(xs, @ >> Key) >> pop MySort:` の `Key` は、省くと `@`（要素そのもの）になります。`Sort` が本体を省けるのと同じです。
+* 引数の数が範囲に合わないと `RuntimeError` です（`Function 'RoundTo' expects 1 to 2 values, got 3`）。
+
+### 数の決まらない引数（`[名前]`）
+
+いちばん最後の引数を `[名前]` と書くと、残りの値を、まとめて `List` で受け取ります。値がなければ `[]` です。`Format` のように、いくつでも値をとる処理を作れます。
+
+```
+(first, [rest]) >> pop Total:
+    first + (rest >> Sum)
+
+1 >> Total >> a.                     // 1
+1 >> Total(2, 3) >> b.               // 6
+(1, 2, 3, 4) >> Total >> c.          // 10
+```
+
+* `[名前]` は、いちばん最後に 1 つだけ書けます。省略できる引数とは、いっしょに使えません。
+
+### ブロックの中の `Return` と `Break`
+
+ブロックで渡した処理引数の中の `Return` と `Break` は、ブロックを**書いた側**の関数や `Loop` を抜けます。呼ばれた関数の中を素通りします。`Map:` の中の `Return` が、`Map` を書いた関数を抜けるのと同じです。
+
+```
+(xs, Body) >> pop Each:
+    xs >> Map Body
+
+(xs) >> pop FindNegative:
+    xs >> Each as v:
+        v >> Return when v < 0.      // FindNegative を抜ける
+        v
+    null
+
+[1, -5, 3] >> FindNegative >> found.  // -5
+```
+
+### 関数の説明（コメント）
+
+関数の定義のすぐ上に続けて書いた `//` のコメントは、その関数の説明として扱います。VS Code 拡張は、関数名にカーソルを合わせたときと、補完の候補に、この説明を表示します。実行には影響しません。
+
+```
+// 小数を digits 桁に丸める（省くと整数）
+(x, 0 >> digits) >> pop RoundTo:
+    x >> Round(digits)
+```
 
 ### `Return`
 

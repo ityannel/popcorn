@@ -110,6 +110,36 @@
     if (match) return `関数「${match[1]}」は定義されていません。`;
     match = message.match(/^Cannot call '([^']+)' without '>>'$/);
     if (match) return `関数「${match[1]}」は >> の右側で呼び出してください。`;
+    match = message.match(/^Function '([^']+)' expects (?:at least )?(\d+)(?: to (\d+))? values?, got (\d+)$/);
+    if (match) {
+      const atLeast = /expects at least /.test(message);
+      const want = match[3] ? `${match[2]}〜${match[3]} 個` : atLeast ? `${match[2]} 個以上` : `${match[2]} 個`;
+      return `関数「${match[1]}」には値を ${want}渡します（${match[4]} 個渡されました）。`;
+    }
+    match = message.match(/^'([^']+)' does not take a ':' block$/);
+    if (match) return `「${match[1]}」には「:」のブロックを渡せません。`;
+    match = message.match(/^'([^']+)' has no process parameter (?:left )?to take a ':' block$/);
+    if (match) return `「${match[1]}」には、ブロックを受け取る処理引数（大文字の引数）がもう残っていません。`;
+    match = message.match(/^'([^']+)' of '([^']+)' is given twice \(in parentheses and as a block\)$/);
+    if (match) return `「${match[2]}」の「${match[1]}」が、丸括弧とブロックの両方で渡されています。`;
+    match = message.match(/^'([^']+)' of '([^']+)' is a value, not a process$/);
+    if (match) return `「${match[2]}」の「${match[1]}」は値の引数です。ブロックでは渡せません。`;
+    match = message.match(/^'\[([^\]]+)\]' of '([^']+)' takes values$/);
+    if (match) return `「${match[2]}」の「[${match[1]}]」には値だけを渡します。`;
+    match = message.match(/^A parameter with a default is written 'value >> name'$/);
+    if (match) return "省略できる引数は「既定値 >> 名前」と書きます。";
+    match = message.match(/^Expected parameter name after '>>', got (.+)$/);
+    if (match) return `「>>」のあとに引数の名前が必要です（${unquote(match[1])} が見つかりました）。`;
+    match = message.match(/^The first parameter \(the value that flows in\) cannot be a process parameter$/);
+    if (match) return "1 番目の引数（流れてくる値）は、処理引数にできません。";
+    match = message.match(/^Parameter '([^']+)' is written twice$/);
+    if (match) return `引数「${match[1]}」が 2 回書かれています。`;
+    match = message.match(/^'\[([^\]]+)\]' must be the last parameter$/);
+    if (match) return `「[${match[1]}]」は、いちばん最後の引数にします。`;
+    match = message.match(/^A function cannot have both '\[([^\]]+)\]' and parameters with defaults$/);
+    if (match) return `「[${match[1]}]」と、省略できる引数は、同じ関数にいっしょに書けません。`;
+    match = message.match(/^Parameter '([^']+)' needs a default because an earlier parameter has one$/);
+    if (match) return `引数「${match[1]}」にも既定値が必要です（前の引数に既定値があるため）。`;
     match = message.match(/^Comparison operator '([^']+)' is non-associative$/);
     if (match) return `比較演算子「${match[1]}」は連続して並べられません。and でつないでください。`;
     match = message.match(/^Recursion is too deep \(more than (\d+) nested function calls\)/);

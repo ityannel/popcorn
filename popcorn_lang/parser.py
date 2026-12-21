@@ -257,6 +257,8 @@ class Parser:
                 (CheckBlock, LoopBlock, StreamBlockNode, TryCatchBlock, FunctionDefNode),
             ):
                 return True
+            if isinstance(last_node, FunctionCallNode) and last_node.block_arg is not None:
+                return True
 
         return False
 
@@ -444,7 +446,7 @@ class Parser:
             )
         return None
 
-    def _parse_stream_block_or_call(self) -> ASTNode:
+    def _parse_stream_block_or_call(self, allow_block: bool = False, inline_block: bool = False) -> ASTNode:
         curr = self.current()
         line, col = curr.line, curr.column
         name = curr.value
@@ -662,7 +664,15 @@ class Parser:
                 self.expect("COMMA")
                 if self.match("RPAREN"):
                     break
-        return FunctionCallNode(line, col, name, extra_args)
+        block_arg = None
+        if allow_block and self.current() is not None and self.current().type in ("COLON", "AS", "LBRACE"):
+            # `xs >> MyFilter as x: …`: 処理引数を、標準処理と同じく `:` のブロックで渡す
+            alias_names = self._parse_optional_alias_clause()
+            if alias_names or self.current().type == "COLON" or self.legacy_braces:
+                # 文の先頭の形（`Body: @ >> Num`、節）だけは、Check の分岐と同じく同じ行に本体を書ける
+                block = self._parse_body(name, allow_inline=inline_block)
+                block_arg = BlockArgNode(line, col, alias_names, block)
+        return FunctionCallNode(line, col, name, extra_args, block_arg)
 
     def _parse_argument(self) -> ASTNode:
         """補助引数。かっこの中なので、パイプラインもそのまま書ける: Slice(-1, @ >> Length)"""
@@ -678,6 +688,30 @@ class Parser:
                 f"Expected '>>' here, got '{tok.value}' at line {tok.line}, column {tok.column}"
             )
 
+    def _is_head_block_call(self) -> bool:
+        """先頭の `Check:`、`Name:`、`Name as x:`、`Name(…):`（`@` を入力にしてブロックを渡す）。"""
+        curr = self.current()
+        if curr is None or curr.type != "VERB":
+            return False
+        if curr.value in SPECIAL_FORMS and curr.value != "Check":
+            return False
+        if curr.value in ("Return", "Break", "Use"):
+            return False
+        p = self.pos + 1
+        if curr.value != "Check" and p < len(self.tokens) and self.tokens[p].type == "LPAREN":
+            depth = 0
+            while p < len(self.tokens):
+                kind = self.tokens[p].type
+                if kind == "LPAREN":
+                    depth += 1
+                elif kind == "RPAREN":
+                    depth -= 1
+                    if depth == 0:
+                        p += 1
+                        break
+                p += 1
+        return p < len(self.tokens) and self.tokens[p].type in ("COLON", "AS")
+
     def parse_pipeline(self) -> Pipeline:
         curr = self.current()
         if not curr:
@@ -687,13 +721,12 @@ class Parser:
         nodes = []
         ops = []
         op_positions = []
-        nxt = self.peek(1)
-        if curr.type == "VERB" and curr.value == "Check" and nxt is not None and nxt.type in ("COLON", "AS"):
-            # 文やパイプラインの先頭の `Check:` は `@ >> Check:` と同じ（流す値がなくても書ける）
+        if self._is_head_block_call():
+            # 文やパイプラインの先頭の `Check:` や `MyLoop:` は `@ >> Check:` と同じ（流す値がなくても書ける）
             nodes.append(ImplicitVariableNode(line, col, "@"))
             ops.append(">>")
             op_positions.append((line, col))
-            nodes.append(self._parse_stream_block_or_call())
+            nodes.append(self._parse_stream_block_or_call(allow_block=True, inline_block=True))
         else:
             nodes.append(self.parse_expression())
 
@@ -713,7 +746,7 @@ class Parser:
                 # `>!>` の右は、失敗したときの値（式）。名前を書いても束縛にはしない
                 step = self.parse_expression()
             elif curr.type == "VERB":
-                step = self._parse_stream_block_or_call()
+                step = self._parse_stream_block_or_call(allow_block=True)
             else:
                 step = self.parse_expression()
                 if isinstance(step, VariableNode):
@@ -1016,6 +1049,91 @@ class Parser:
                     )
         return node
 
+    def _parse_param(self, params: List[ParamDef]) -> ParamDef:
+        """引数 1 つ: `x`、処理引数 `Keep`、省略できる引数 `0 >> digits` / `@ >> Key`、残り `[rest]`。"""
+        tok = self.current()
+        nxt = self.peek()
+        ends = ("COMMA", "RPAREN")
+        if tok is not None and tok.type == "VARIABLE" and (nxt is None or nxt.type in ends):
+            self.advance()
+            return ParamDef("any", tok.value)
+        if tok is not None and tok.type == "VERB" and (nxt is None or nxt.type in ends):
+            self._check_process_param_name(tok, params)
+            self.advance()
+            return ParamDef("process", tok.value)
+        if (
+            tok is not None and tok.type == "LBRACKET" and params
+            and nxt is not None and nxt.type == "VARIABLE"
+            and self.peek(2) is not None and self.peek(2).type == "RBRACKET"
+        ):
+            # `[rest]`: 残りの値を、まとめて List で受け取る
+            self.advance()
+            self.advance()
+            self.advance()
+            return ParamDef("any", nxt.value, rest=True)
+        if tok is not None and params and tok.type not in ends:
+            # `既定値 >> 名前`: 呼ぶ側が省いたときの値。名前に流れこむ向きは、ふつうの束縛と同じ
+            default = self.parse_expression()
+            arrow = self.current()
+            if arrow is None or arrow.type != "STREAM_OP" or arrow.value != ">>":
+                loc = f"at line {arrow.line}, column {arrow.column}" if arrow else "at EOF"
+                raise ParseError(
+                    f"A parameter with a default is written 'value >> name' {loc}"
+                )
+            self.advance()
+            name_tok = self.current()
+            if name_tok is not None and name_tok.type == "VARIABLE":
+                self.advance()
+                return ParamDef("any", name_tok.value, default=default)
+            if name_tok is not None and name_tok.type == "VERB":
+                self._check_process_param_name(name_tok, params)
+                self.advance()
+                return ParamDef("process", name_tok.value, default=default)
+            loc = f"at line {name_tok.line}, column {name_tok.column}" if name_tok else "at EOF"
+            raise ParseError(f"Expected parameter name after '>>', got {_describe_token(name_tok)} {loc}")
+        loc = f"at line {tok.line}, column {tok.column}" if tok else "at EOF"
+        raise ParseError(
+            f"Expected parameter name in function def, got {_describe_token(tok)} {loc}"
+        )
+
+    @staticmethod
+    def _check_process_param_name(tok: Token, params: List[ParamDef]) -> None:
+        if not params:
+            raise ParseError(
+                f"The first parameter (the value that flows in) cannot be a process parameter "
+                f"at line {tok.line}, column {tok.column}"
+            )
+        if tok.value in SPECIAL_FORMS or tok.value in ("Return", "Break"):
+            raise ParseError(
+                f"'{tok.value}' cannot be a parameter name at line {tok.line}, column {tok.column}"
+            )
+
+    @staticmethod
+    def _check_param_order(params: List[ParamDef], line: int, col: int) -> None:
+        seen = set()
+        for index, param in enumerate(params):
+            if param.name in seen:
+                raise ParseError(f"Parameter '{param.name}' is written twice at line {line}, column {col}")
+            seen.add(param.name)
+            if param.rest and index != len(params) - 1:
+                raise ParseError(f"'[{param.name}]' must be the last parameter at line {line}, column {col}")
+        if params and params[-1].rest and any(p.default is not None for p in params):
+            raise ParseError(
+                f"A function cannot have both '[{params[-1].name}]' and parameters with defaults "
+                f"at line {line}, column {col}"
+            )
+        defaults_started = False
+        for param in params:
+            if param.rest:
+                continue
+            if param.default is not None:
+                defaults_started = True
+            elif defaults_started and param.type_name != "process":
+                raise ParseError(
+                    f"Parameter '{param.name}' needs a default because an earlier parameter has one "
+                    f"at line {line}, column {col}"
+                )
+
     def parse_function_def(self) -> FunctionDefNode:
         curr = self.current()
         line, col = curr.line, curr.column
@@ -1027,30 +1145,11 @@ class Parser:
                     f"Parameter list cannot be empty at line {line}, column {col}"
                 )
             while True:
-                param_token = self.current()
-                if param_token and param_token.type == "VARIABLE":
-                    params.append(ParamDef("any", param_token.value))
-                    self.advance()
-                elif param_token and param_token.type == "VERB" and params:
-                    # 大文字で始まる引数は「処理引数」: 呼ぶ側の式を、計算せずに処理として受け取る
-                    if param_token.value in SPECIAL_FORMS or param_token.value in ("Return", "Break"):
-                        raise ParseError(
-                            f"'{param_token.value}' cannot be a parameter name at line {param_token.line}, column {param_token.column}"
-                        )
-                    params.append(ParamDef("process", param_token.value))
-                    self.advance()
-                else:
-                    loc = (
-                        f"at line {param_token.line}, column {param_token.column}"
-                        if param_token
-                        else "at EOF"
-                    )
-                    raise ParseError(
-                        f"Expected parameter name in function def, got {_describe_token(param_token)} {loc}"
-                    )
+                params.append(self._parse_param(params))
                 if self.match("COMMA"):
                     continue
                 break
+            self._check_param_order(params, line, col)
             self.expect("RPAREN")
             self._expect_plain_pipe()
 
