@@ -618,6 +618,20 @@
     });
   }
 
+  // いくつかの答えから 1 つを選ぶ確認（保存していないファイルを閉じるときなど）。Esc・外側のクリックは最初の答え（キャンセル）
+  function choiceDialog({ message, detail = "", choices }) {
+    return new Promise((resolve) => {
+      const buttons = choices.map((choice, i) => `<button type="button" class="dialog-btn${choice.primary ? " primary" : ""}" data-c="${i}">${esc(choice.label)}</button>`).join("");
+      const { el, close } = openDialog(L("確認", "Confirm"), `<p class="dialog-message">${esc(message)}</p>${detail ? `<p class="dialog-detail">${esc(detail)}</p>` : ""}<div class="dialog-actions">${buttons}</div>`);
+      let done = false;
+      const watch = new MutationObserver(() => { if (!el.isConnected) finish(choices[0].value); });
+      const finish = (value) => { if (done) return; done = true; watch.disconnect(); if (el.isConnected) close(); resolve(value); };
+      el.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => finish(choices[Number(b.dataset.c)].value)));
+      watch.observe(document.body, { childList: true });
+      (el.querySelector(".dialog-btn.primary") || el.querySelector("[data-c]")).focus();
+    });
+  }
+
   function secretRows() {
     const names = app.secrets.names();
     if (!names.length) return `<p class="secret-empty">${L("まだ何もない", "No secrets yet")}</p>`;
@@ -752,7 +766,7 @@
     }, true);
   }
 
-  window.PopShell = { confirm: confirmDialog, pickTheme, openQuick, showMenu, openSettings };
+  window.PopShell = { confirm: confirmDialog, choose: choiceDialog, pickTheme, openQuick, showMenu, openSettings };
   hydratePixels();
   bindMenubar();
   bindSettingsButton();

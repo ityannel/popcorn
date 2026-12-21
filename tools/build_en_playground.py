@@ -86,7 +86,7 @@ TEXT = {
     "その他": "More",
     " 整形": " Format",
     " コピー": " Copy",
-    " 保存": " Save",
+    " ダウンロード": " Download",
     " 読み込む": " Open",
     " 共有": " Share",
     "画面レイアウト": "Layout",
@@ -127,7 +127,8 @@ TEXT = {
     "行へ移動": "Go to line",
     "行 1, 列 1": "Ln 1, Col 1",
     "0 文字": "0 chars",
-    "自動保存": "Auto-save",
+    "保存済み": "Saved",
+    "保存（Ctrl+S）": "Save (Ctrl+S)",
     "テーマを選ぶ": "Color Theme",
     # mobile dock
     "作業画面": "Workspace",

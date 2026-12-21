@@ -1591,6 +1591,8 @@ html[data-theme="popcorn-xinxin"] .sidebar {
     var(--side-bg);
   image-rendering: pixelated;
 }
+/* 芯芯の絵はサイドバーの下に場所を取って置く（ファイル一覧に重ならないように） */
+html[data-theme="popcorn-xinxin"] .sidebar { padding-bottom: 80px; }
 html[data-theme="popcorn-xinxin"] .sidebar-title { background: #ffd23f; }
 html[data-theme="popcorn-xinxin"] .statusbar .status-brand { background: #13204a; color: #ffd23f; }
 html[data-theme="popcorn-xinxin"] .menubar-item:hover,
