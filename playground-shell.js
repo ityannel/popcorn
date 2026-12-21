@@ -3,6 +3,8 @@
 
   const app = window.PopPlayground;
   if (!app) return;
+  const EN = document.documentElement.lang === "en";
+  const L = (ja, en) => (EN ? en : ja);
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
   const mod = isMac ? "⌘" : "Ctrl+";
   const PREFS_KEY = "popcorn.playground.editorPrefs.v1";
@@ -186,50 +188,51 @@
     applyPrefs();
   }
 
-  const sidePanelNames = { explorer: "エクスプローラー", examples: "サンプル", lesson: "ロボット君" };
+  const sidePanelNames = { explorer: L("エクスプローラー", "Explorer"), examples: L("サンプル", "Samples"), lesson: L("ロボット君", "Robot") };
 
   const commands = [
-    { id: "file.new", label: "新しいファイル", group: "ファイル", key: "Alt+N", run: () => app.newFile() },
-    { id: "file.newFolder", label: "新しいフォルダー", group: "ファイル", run: () => app.newFolder() },
-    { id: "file.upload", label: "パソコンのファイルを開く…", group: "ファイル", run: () => app.upload() },
-    { id: "file.save", label: "保存", group: "ファイル", key: `${mod}S`, run: () => app.save() },
-    { id: "file.download", label: "ダウンロード", group: "ファイル", run: () => app.download(app.activeFile) },
-    { id: "file.share", label: "共有リンクをコピー", group: "ファイル", run: () => app.share() },
-    { id: "file.rename", label: "名前の変更", group: "ファイル", key: "F2", run: () => app.rename(app.activeFile) },
-    { id: "file.duplicate", label: "複製", group: "ファイル", run: () => app.duplicate(app.activeFile) },
-    { id: "file.delete", label: "削除", group: "ファイル", run: () => app.remove(app.activeFile) },
-    { id: "file.close", label: "エディターを閉じる", group: "ファイル", key: "Alt+W", run: () => app.closeTab(app.activeFile) },
-    { id: "file.closeOthers", label: "ほかのエディターを閉じる", group: "ファイル", run: () => app.closeOthers(app.activeFile) },
-    { id: "file.closeAll", label: "すべてのエディターを閉じる", group: "ファイル", run: () => app.closeAll() },
-    { id: "edit.undo", label: "元に戻す", group: "編集", key: `${mod}Z`, run: () => app.editorCommand("undo") },
-    { id: "edit.redo", label: "やり直す", group: "編集", key: isMac ? "⇧⌘Z" : "Ctrl+Y", run: () => app.editorCommand("redo") },
-    { id: "edit.find", label: "検索", group: "編集", key: `${mod}F`, run: () => app.editorCommand("find") },
-    { id: "edit.replace", label: "置換", group: "編集", key: isMac ? "⌥⌘F" : "Ctrl+H", run: () => app.editorCommand("replace") },
-    { id: "edit.comment", label: "行コメントの切り替え", group: "編集", key: `${mod}/`, run: () => app.editorCommand("togglecomment") },
-    { id: "edit.format", label: "ドキュメントの整形", group: "編集", key: "Shift+Alt+F", run: () => app.format() },
-    { id: "edit.copyAll", label: "コードをすべてコピー", group: "編集", run: () => app.copyCode() },
-    { id: "edit.line", label: "行へ移動…", group: "編集", key: `${mod}G`, run: () => openQuick(":") },
-    { id: "view.palette", label: "コマンドパレット", group: "表示", key: isMac ? "⇧⌘P" : "Ctrl+Shift+P", run: () => openQuick(">") },
-    { id: "view.quickOpen", label: "ファイルに移動…", group: "表示", key: `${mod}P`, run: () => openQuick("") },
-    { id: "view.explorer", label: "エクスプローラーを表示", group: "表示", key: isMac ? "⇧⌘E" : "Ctrl+Shift+E", run: () => app.switchSidePanel("explorer") },
-    { id: "view.examples", label: "サンプルを表示", group: "表示", run: () => app.switchSidePanel("examples") },
-    { id: "view.sidebar", label: "サイドバーの切り替え", group: "表示", key: `${mod}B`, run: () => app.setSidebarCollapsed(!app.sidebarCollapsed) },
-    { id: "view.panel", label: "パネルの切り替え", group: "表示", key: `${mod}J`, run: () => app.setPanelCollapsed(!app.panelCollapsed) },
-    { id: "view.focus", label: "レイアウト：集中", group: "表示", run: () => app.layout("focus") },
-    { id: "view.try", label: "レイアウト：試す", group: "表示", run: () => app.layout("try") },
-    { id: "view.zoomIn", label: "文字を大きく", group: "表示", key: `${mod}=`, run: () => app.fontSize(1) },
-    { id: "view.zoomOut", label: "文字を小さく", group: "表示", key: `${mod}-`, run: () => app.fontSize(-1) },
-    { id: "view.theme", label: "テーマを選ぶ", group: "設定", key: isMac ? "⌘K ⌘T" : "Ctrl+K Ctrl+T", run: () => pickTheme() },
-    { id: "view.settings", label: "設定を開く", group: "設定", key: `${mod},`, run: () => openSettings() },
-    { id: "view.keys", label: "キーボードショートカット", group: "設定", run: () => openKeys() },
-    { id: "run.run", label: "実行", group: "実行", key: `${mod}Enter`, run: () => app.run() },
-    { id: "run.stop", label: "停止", group: "実行", key: "Esc", run: () => app.stop() },
-    { id: "run.terminal", label: "ターミナルを表示", group: "実行", key: isMac ? "⇧⌘`" : "Ctrl+Shift+`", run: () => app.openTerminal() },
-    { id: "run.output", label: "出力を表示", group: "実行", run: () => app.showPanel("output") },
-    { id: "run.problems", label: "問題を表示", group: "実行", key: isMac ? "⇧⌘M" : "Ctrl+Shift+M", run: () => app.showPanel("diagnostics") },
-    { id: "help.spec", label: "仕様書を開く", group: "ヘルプ", run: () => app.openFile(app.specFile) },
-    { id: "help.site", label: "PopCorn のサイトを開く", group: "ヘルプ", run: () => { location.href = "../"; } },
-    { id: "help.github", label: "GitHub を開く", group: "ヘルプ", run: () => window.open("https://github.com/ityannel/popcorn", "_blank", "noopener") },
+    { id: "file.new", label: L("新しいファイル", "New File"), group: L("ファイル", "File"), key: "Alt+N", run: () => app.newFile() },
+    { id: "file.newFolder", label: L("新しいフォルダー", "New Folder"), group: L("ファイル", "File"), run: () => app.newFolder() },
+    { id: "file.upload", label: L("パソコンのファイルを開く…", "Open File from Computer…"), group: L("ファイル", "File"), run: () => app.upload() },
+    { id: "file.save", label: L("保存", "Save"), group: L("ファイル", "File"), key: `${mod}S`, run: () => app.save() },
+    { id: "file.download", label: L("ダウンロード", "Download"), group: L("ファイル", "File"), run: () => app.download(app.activeFile) },
+    { id: "file.share", label: L("共有リンクをコピー", "Copy Share Link"), group: L("ファイル", "File"), run: () => app.share() },
+    { id: "file.rename", label: L("名前の変更", "Rename"), group: L("ファイル", "File"), key: "F2", run: () => app.rename(app.activeFile) },
+    { id: "file.duplicate", label: L("複製", "Duplicate"), group: L("ファイル", "File"), run: () => app.duplicate(app.activeFile) },
+    { id: "file.delete", label: L("削除", "Delete"), group: L("ファイル", "File"), run: () => app.remove(app.activeFile) },
+    { id: "file.close", label: L("エディターを閉じる", "Close Editor"), group: L("ファイル", "File"), key: "Alt+W", run: () => app.closeTab(app.activeFile) },
+    { id: "file.closeOthers", label: L("ほかのエディターを閉じる", "Close Other Editors"), group: L("ファイル", "File"), run: () => app.closeOthers(app.activeFile) },
+    { id: "file.closeAll", label: L("すべてのエディターを閉じる", "Close All Editors"), group: L("ファイル", "File"), run: () => app.closeAll() },
+    { id: "edit.undo", label: L("元に戻す", "Undo"), group: L("編集", "Edit"), key: `${mod}Z`, run: () => app.editorCommand("undo") },
+    { id: "edit.redo", label: L("やり直す", "Redo"), group: L("編集", "Edit"), key: isMac ? "⇧⌘Z" : "Ctrl+Y", run: () => app.editorCommand("redo") },
+    { id: "edit.find", label: L("検索", "Find"), group: L("編集", "Edit"), key: `${mod}F`, run: () => app.editorCommand("find") },
+    { id: "edit.replace", label: L("置換", "Replace"), group: L("編集", "Edit"), key: isMac ? "⌥⌘F" : "Ctrl+H", run: () => app.editorCommand("replace") },
+    { id: "edit.comment", label: L("行コメントの切り替え", "Toggle Line Comment"), group: L("編集", "Edit"), key: `${mod}/`, run: () => app.editorCommand("togglecomment") },
+    { id: "edit.format", label: L("ドキュメントの整形", "Format Document"), group: L("編集", "Edit"), key: "Shift+Alt+F", run: () => app.format() },
+    { id: "edit.copyAll", label: L("コードをすべてコピー", "Copy All Code"), group: L("編集", "Edit"), run: () => app.copyCode() },
+    { id: "edit.line", label: L("行へ移動…", "Go to Line…"), group: L("編集", "Edit"), key: `${mod}G`, run: () => openQuick(":") },
+    { id: "view.palette", label: L("コマンドパレット", "Command Palette"), group: L("表示", "View"), key: isMac ? "⇧⌘P" : "Ctrl+Shift+P", run: () => openQuick(">") },
+    { id: "view.quickOpen", label: L("ファイルに移動…", "Go to File…"), group: L("表示", "View"), key: `${mod}P`, run: () => openQuick("") },
+    { id: "view.explorer", label: L("エクスプローラーを表示", "Show Explorer"), group: L("表示", "View"), key: isMac ? "⇧⌘E" : "Ctrl+Shift+E", run: () => app.switchSidePanel("explorer") },
+    { id: "view.examples", label: L("サンプルを表示", "Show Samples"), group: L("表示", "View"), run: () => app.switchSidePanel("examples") },
+    { id: "view.sidebar", label: L("サイドバーの切り替え", "Toggle Sidebar"), group: L("表示", "View"), key: `${mod}B`, run: () => app.setSidebarCollapsed(!app.sidebarCollapsed) },
+    { id: "view.panel", label: L("パネルの切り替え", "Toggle Panel"), group: L("表示", "View"), key: `${mod}J`, run: () => app.setPanelCollapsed(!app.panelCollapsed) },
+    { id: "view.focus", label: L("レイアウト：集中", "Layout: Focus"), group: L("表示", "View"), run: () => app.layout("focus") },
+    { id: "view.try", label: L("レイアウト：試す", "Layout: Try"), group: L("表示", "View"), run: () => app.layout("try") },
+    { id: "view.zoomIn", label: L("文字を大きく", "Zoom In"), group: L("表示", "View"), key: `${mod}=`, run: () => app.fontSize(1) },
+    { id: "view.zoomOut", label: L("文字を小さく", "Zoom Out"), group: L("表示", "View"), key: `${mod}-`, run: () => app.fontSize(-1) },
+    { id: "view.theme", label: L("テーマを選ぶ", "Color Theme"), group: L("設定", "Settings"), key: isMac ? "⌘K ⌘T" : "Ctrl+K Ctrl+T", run: () => pickTheme() },
+    { id: "view.settings", label: L("設定を開く", "Open Settings"), group: L("設定", "Settings"), key: `${mod},`, run: () => openSettings() },
+    { id: "view.keys", label: L("キーボードショートカット", "Keyboard Shortcuts"), group: L("設定", "Settings"), run: () => openKeys() },
+    { id: "run.run", label: L("実行", "Run"), group: L("実行", "Run"), key: `${mod}Enter`, run: () => app.run() },
+    { id: "run.stop", label: L("停止", "Stop"), group: L("実行", "Run"), key: "Esc", run: () => app.stop() },
+    { id: "run.terminal", label: L("ターミナルを表示", "Show Terminal"), group: L("実行", "Run"), key: isMac ? "⇧⌘`" : "Ctrl+Shift+`", run: () => app.openTerminal() },
+    { id: "run.output", label: L("出力を表示", "Show Output"), group: L("実行", "Run"), run: () => app.showPanel("output") },
+    { id: "run.problems", label: L("問題を表示", "Show Problems"), group: L("実行", "Run"), key: isMac ? "⇧⌘M" : "Ctrl+Shift+M", run: () => app.showPanel("diagnostics") },
+    { id: "help.spec", label: L("仕様書を開く", "Open Specification (Japanese)"), group: L("ヘルプ", "Help"), run: () => app.openFile(app.specFile) },
+    { id: "help.site", label: L("PopCorn のサイトを開く", "Open the PopCorn Site"), group: L("ヘルプ", "Help"), run: () => { location.href = "../"; } },
+    { id: "help.lang", label: L("English", "日本語"), group: L("ヘルプ", "Help"), run: () => { location.href = new URL(L("../en/playground/", "../../playground/") + location.hash, location.href).href; } },
+    { id: "help.github", label: L("GitHub を開く", "Open GitHub"), group: L("ヘルプ", "Help"), run: () => window.open("https://github.com/ityannel/popcorn", "_blank", "noopener") },
   ];
   const byId = Object.fromEntries(commands.map((c) => [c.id, c]));
   const cmd = (id, extra = {}) => ({ ...byId[id], ...extra });
@@ -240,7 +243,7 @@
     edit: () => [cmd("edit.undo"), cmd("edit.redo"), SEP, cmd("edit.find"), cmd("edit.replace"), SEP, cmd("edit.comment"), cmd("edit.format"), cmd("edit.line"), SEP, cmd("edit.copyAll")],
     view: () => [cmd("view.palette"), cmd("view.quickOpen"), SEP, cmd("view.explorer"), cmd("view.examples"), SEP, cmd("view.sidebar", { checked: !app.sidebarCollapsed }), cmd("view.panel", { checked: !app.panelCollapsed }), SEP, cmd("view.focus"), cmd("view.try"), SEP, cmd("view.zoomIn"), cmd("view.zoomOut")],
     run: () => [cmd("run.run", { disabled: app.running }), cmd("run.stop", { disabled: !app.running }), SEP, cmd("run.output"), cmd("run.problems")],
-    help: () => [cmd("help.spec"), cmd("view.keys"), SEP, cmd("help.site"), cmd("help.github")],
+    help: () => [cmd("help.spec"), cmd("view.keys"), SEP, cmd("help.site"), cmd("help.github"), SEP, cmd("help.lang")],
     settings: () => [cmd("view.palette"), cmd("view.settings"), cmd("view.keys"), SEP, cmd("view.theme"), cmd("view.zoomIn"), cmd("view.zoomOut")],
   };
 
@@ -359,8 +362,8 @@
       mobileGear.type = "button";
       mobileGear.className = "mobile-pane-button mobile-gear";
       mobileGear.dataset.menuOwner = "1";
-      mobileGear.setAttribute("aria-label", "設定");
-      mobileGear.innerHTML = `<span class="px" data-px="gear" aria-hidden="true"></span><span>設定</span>`;
+      mobileGear.setAttribute("aria-label", L("設定", "Settings"));
+      mobileGear.innerHTML = `<span class="px" data-px="gear" aria-hidden="true"></span><span>${L("設定", "Settings")}</span>`;
       dock.prepend(mobileGear);
       mobileGear.addEventListener("click", () => {
         if (menuEl) { closeMenu(); return; }
@@ -405,8 +408,8 @@
     $("closePanelButton").addEventListener("click", () => app.setPanelCollapsed(true));
     $("maximizePanelButton").addEventListener("click", () => {
       const on = document.body.classList.toggle("panel-maximized");
-      $("maximizePanelButton").setAttribute("aria-label", on ? "パネルを元の大きさに戻す" : "パネルを広げる");
-      $("maximizePanelButton").title = on ? "元の大きさに戻す" : "パネルを広げる";
+      $("maximizePanelButton").setAttribute("aria-label", on ? L("パネルを元の大きさに戻す", "Restore the panel size") : L("パネルを広げる", "Maximize the panel"));
+      $("maximizePanelButton").title = on ? L("元の大きさに戻す", "Restore") : L("パネルを広げる", "Maximize the panel");
       app.editor?.()?.resize();
     });
     $("commandCenter").addEventListener("click", () => openQuick(""));
@@ -435,23 +438,23 @@
     const parent = folder ? path : path && !isSpec ? app.parentOf(path) : "";
     const items = [];
     if (!isSpec) {
-      items.push({ label: "新しいファイル…", run: () => app.newFile(parent) });
-      items.push({ label: "新しいフォルダー…", run: () => app.newFolder(parent) });
-      items.push({ label: "ここにアップロード…", run: () => { app.selectPath(parent || ""); app.upload(); } });
+      items.push({ label: L("新しいファイル…", "New File…"), run: () => app.newFile(parent) });
+      items.push({ label: L("新しいフォルダー…", "New Folder…"), run: () => app.newFolder(parent) });
+      items.push({ label: L("ここにアップロード…", "Upload Here…"), run: () => { app.selectPath(parent || ""); app.upload(); } });
     }
     if (path) {
       items.push(SEP);
-      if (!folder) items.push({ label: "開く", run: () => app.openFile(path) });
-      if (!folder) items.push({ label: "ダウンロード", run: () => app.download(path) });
-      items.push({ label: "パスをコピー", run: () => app.copyPath(path) });
+      if (!folder) items.push({ label: L("開く", "Open"), run: () => app.openFile(path) });
+      if (!folder) items.push({ label: L("ダウンロード", "Download"), run: () => app.download(path) });
+      items.push({ label: L("パスをコピー", "Copy Path"), run: () => app.copyPath(path) });
       if (!isSpec) {
         items.push(SEP);
-        if (!folder) items.push({ label: "複製", run: () => app.duplicate(path) });
-        items.push({ label: "名前の変更…", key: "F2", run: () => app.rename(path) });
-        items.push({ label: "削除", key: isMac ? "⌘⌫" : "Delete", run: () => app.remove(path) });
+        if (!folder) items.push({ label: L("複製", "Duplicate"), run: () => app.duplicate(path) });
+        items.push({ label: L("名前の変更…", "Rename…"), key: "F2", run: () => app.rename(path) });
+        items.push({ label: L("削除", "Delete"), key: isMac ? "⌘⌫" : "Delete", run: () => app.remove(path) });
       }
     } else {
-      items.push(SEP, { label: "フォルダーをすべて閉じる", run: () => app.collapseAll() });
+      items.push(SEP, { label: L("フォルダーをすべて閉じる", "Collapse All Folders"), run: () => app.collapseAll() });
     }
     showMenu(items, at);
   }
@@ -472,13 +475,13 @@
       const path = tab.dataset.tab;
       const tabs = app.openTabs;
       showMenu([
-        { label: "閉じる", key: "Alt+W", run: () => app.closeTab(path) },
-        { label: "ほかを閉じる", run: () => app.closeOthers(path), disabled: tabs.length < 2 },
-        { label: "右側を閉じる", run: () => app.closeRight(path), disabled: tabs.indexOf(path) === tabs.length - 1 },
-        { label: "すべて閉じる", run: () => app.closeAll() },
+        { label: L("閉じる", "Close"), key: "Alt+W", run: () => app.closeTab(path) },
+        { label: L("ほかを閉じる", "Close Others"), run: () => app.closeOthers(path), disabled: tabs.length < 2 },
+        { label: L("右側を閉じる", "Close to the Right"), run: () => app.closeRight(path), disabled: tabs.indexOf(path) === tabs.length - 1 },
+        { label: L("すべて閉じる", "Close All"), run: () => app.closeAll() },
         SEP,
-        { label: "パスをコピー", run: () => app.copyPath(path) },
-        { label: "エクスプローラーで表示", run: () => { app.switchSidePanel("explorer"); app.selectPath(path); } },
+        { label: L("パスをコピー", "Copy Path"), run: () => app.copyPath(path) },
+        { label: L("エクスプローラーで表示", "Reveal in Explorer"), run: () => { app.switchSidePanel("explorer"); app.selectPath(path); } },
       ], { x: event.clientX, y: event.clientY });
     });
   }
@@ -507,7 +510,7 @@
     }
     if (value.startsWith(":")) {
       const line = Number.parseInt(value.slice(1), 10);
-      return [{ label: Number.isFinite(line) ? `${line} 行目へ移動` : "行番号を入れてください", detail: "", run: Number.isFinite(line) ? () => app.goToLine(line) : null }];
+      return [{ label: Number.isFinite(line) ? L(`${line} 行目へ移動`, `Go to line ${line}`) : L("行番号を入れてください", "Type a line number"), detail: "", run: Number.isFinite(line) ? () => app.goToLine(line) : null }];
     }
     const q = value.trim();
     const paths = [...app.files, app.specFile];
@@ -532,7 +535,7 @@
     closeQuick();
     const el = document.createElement("div");
     el.className = "quick-backdrop";
-    el.innerHTML = `<div class="quick" role="dialog" aria-label="${esc(options.title || "コマンド")}"><input class="quick-input" type="text" role="combobox" aria-expanded="true" aria-controls="quickList" autocomplete="off" spellcheck="false" placeholder="${esc(options.placeholder || "ファイル名で探す（> でコマンド、: で行へ移動）")}"><ul id="quickList" class="quick-list" role="listbox"></ul></div>`;
+    el.innerHTML = `<div class="quick" role="dialog" aria-label="${esc(options.title || L("コマンド", "Command"))}"><input class="quick-input" type="text" role="combobox" aria-expanded="true" aria-controls="quickList" autocomplete="off" spellcheck="false" placeholder="${esc(options.placeholder || L("ファイル名で探す（> でコマンド、: で行へ移動）", "Search files by name (> for commands, : to go to a line)"))}"><ul id="quickList" class="quick-list" role="listbox"></ul></div>`;
     document.body.append(el);
     const input = el.querySelector(".quick-input");
     const list = el.querySelector(".quick-list");
@@ -540,7 +543,7 @@
     const render = () => {
       quick.items = options.items ? options.items(input.value) : quickItems(input.value);
       quick.index = Math.min(quick.index, Math.max(0, quick.items.length - 1));
-      list.innerHTML = quick.items.length ? quick.items.map((item, i) => `<li role="option" id="qi${i}" class="quick-item${i === quick.index ? " active" : ""}" aria-selected="${i === quick.index}" data-i="${i}">${item.icon ? `<span class="etab-icon" data-kind="${item.icon}" aria-hidden="true"></span>` : ""}${item.swatch ? `<span class="quick-swatch" style="--sw:${item.swatch}" aria-hidden="true"></span>` : ""}<span class="quick-label">${esc(item.label)}</span><span class="quick-detail">${esc(item.detail || "")}</span>${item.key ? `<kbd>${esc(item.key)}</kbd>` : ""}</li>`).join("") : `<li class="quick-empty">見つかりません</li>`;
+      list.innerHTML = quick.items.length ? quick.items.map((item, i) => `<li role="option" id="qi${i}" class="quick-item${i === quick.index ? " active" : ""}" aria-selected="${i === quick.index}" data-i="${i}">${item.icon ? `<span class="etab-icon" data-kind="${item.icon}" aria-hidden="true"></span>` : ""}${item.swatch ? `<span class="quick-swatch" style="--sw:${item.swatch}" aria-hidden="true"></span>` : ""}<span class="quick-label">${esc(item.label)}</span><span class="quick-detail">${esc(item.detail || "")}</span>${item.key ? `<kbd>${esc(item.key)}</kbd>` : ""}</li>`).join("") : `<li class="quick-empty">${L("見つかりません", "No results")}</li>`;
       input.setAttribute("aria-activedescendant", quick.items.length ? `qi${quick.index}` : "");
       list.querySelector(".active")?.scrollIntoView({ block: "nearest" });
       options.onActive?.(quick.items[quick.index]);
@@ -577,11 +580,11 @@
     const before = app.theme;
     const names = Object.keys(app.themes);
     openQuick("", {
-      title: "テーマを選ぶ",
-      placeholder: "テーマを選ぶ（上下キーで試せます）",
+      title: L("テーマを選ぶ", "Color Theme"),
+      placeholder: L("テーマを選ぶ（上下キーで試せます）", "Select a color theme (preview with the arrow keys)"),
       items: (value) => names
         .filter((name) => fuzzy(app.themes[name].label, value.trim()) > 0)
-        .map((name) => ({ name, label: app.themes[name].label, detail: name === before ? "いまのテーマ" : app.themes[name].dark ? "暗い" : "明るい", swatch: app.themes[name].color, run: () => app.setTheme(name) })),
+        .map((name) => ({ name, label: app.themes[name].label, detail: name === before ? L("いまのテーマ", "current") : app.themes[name].dark ? L("暗い", "dark") : L("明るい", "light"), swatch: app.themes[name].color, run: () => app.setTheme(name) })),
       onActive: (item) => { if (item) app.setTheme(item.name, false); },
       onCancel: () => app.setTheme(before, false),
       initialIndex: Math.max(0, names.indexOf(before)),
@@ -593,7 +596,7 @@
     closeQuick();
     const el = document.createElement("div");
     el.className = "dialog-backdrop";
-    el.innerHTML = `<div class="dialog${wide ? " wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="dialog-bar"><span class="dialog-dots" aria-hidden="true"><i></i><i></i><i></i></span><strong>${esc(title)}</strong><button type="button" class="vs-icon dialog-close" aria-label="閉じる">${PopIcons.icon("close")}</button></div><div class="dialog-body">${body}</div></div>`;
+    el.innerHTML = `<div class="dialog${wide ? " wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="dialog-bar"><span class="dialog-dots" aria-hidden="true"><i></i><i></i><i></i></span><strong>${esc(title)}</strong><button type="button" class="vs-icon dialog-close" aria-label="${L("閉じる", "Close")}">${PopIcons.icon("close")}</button></div><div class="dialog-body">${body}</div></div>`;
     document.body.append(el);
     const close = () => { el.remove(); document.removeEventListener("keydown", onKey, true); app.focusEditor(); };
     const onKey = (event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); } };
@@ -605,7 +608,7 @@
 
   function confirmDialog({ message, detail = "", okLabel = "OK" }) {
     return new Promise((resolve) => {
-      const { el, close } = openDialog("確認", `<p class="dialog-message">${esc(message)}</p>${detail ? `<p class="dialog-detail">${esc(detail)}</p>` : ""}<div class="dialog-actions"><button type="button" class="dialog-btn" data-v="0">キャンセル</button><button type="button" class="dialog-btn primary danger" data-v="1">${esc(okLabel)}</button></div>`);
+      const { el, close } = openDialog(L("確認", "Confirm"), `<p class="dialog-message">${esc(message)}</p>${detail ? `<p class="dialog-detail">${esc(detail)}</p>` : ""}<div class="dialog-actions"><button type="button" class="dialog-btn" data-v="0">${L("キャンセル", "Cancel")}</button><button type="button" class="dialog-btn primary danger" data-v="1">${esc(okLabel)}</button></div>`);
       let done = false;
       const watch = new MutationObserver(() => { if (!el.isConnected) finish(false); });
       const finish = (value) => { if (done) return; done = true; watch.disconnect(); if (el.isConnected) close(); resolve(value); };
@@ -621,16 +624,16 @@
     const size = ed ? Number(ed.getOption("fontSize")) : 14;
     const body = `
       <section class="set-group">
-        <h3>テーマ</h3>
-        <div class="theme-cards" role="radiogroup" aria-label="テーマ">${names.map((name) => `<button type="button" role="radio" class="theme-card" data-theme-card="${name}" aria-checked="${name === app.theme}"><span class="theme-mini" data-mini="${name}" aria-hidden="true"><i></i><b></b><u></u></span><span>${esc(app.themes[name].label)}</span></button>`).join("")}</div>
+        <h3>${L("テーマ", "Theme")}</h3>
+        <div class="theme-cards" role="radiogroup" aria-label="${L("テーマ", "Theme")}">${names.map((name) => `<button type="button" role="radio" class="theme-card" data-theme-card="${name}" aria-checked="${name === app.theme}"><span class="theme-mini" data-mini="${name}" aria-hidden="true"><i></i><b></b><u></u></span><span>${esc(app.themes[name].label)}</span></button>`).join("")}</div>
       </section>
       <section class="set-group">
-        <h3>エディター</h3>
-        <div class="set-row"><span>文字の大きさ</span><span class="stepper"><button type="button" class="dialog-btn" data-font="-1" aria-label="小さく">−</button><output id="setFontSize">${size}</output><button type="button" class="dialog-btn" data-font="1" aria-label="大きく">＋</button></span></div>
-        <label class="set-row"><span>長い行を折り返す</span><input type="checkbox" class="set-toggle" data-pref="wrap"${prefs.wrap ? " checked" : ""}></label>
-        <label class="set-row"><span>行番号を出す</span><input type="checkbox" class="set-toggle" data-pref="gutter"${prefs.gutter ? " checked" : ""}></label>
+        <h3>${L("エディター", "Editor")}</h3>
+        <div class="set-row"><span>${L("文字の大きさ", "Font size")}</span><span class="stepper"><button type="button" class="dialog-btn" data-font="-1" aria-label="${L("小さく", "Smaller")}">−</button><output id="setFontSize">${size}</output><button type="button" class="dialog-btn" data-font="1" aria-label="${L("大きく", "Larger")}">＋</button></span></div>
+        <label class="set-row"><span>${L("長い行を折り返す", "Wrap long lines")}</span><input type="checkbox" class="set-toggle" data-pref="wrap"${prefs.wrap ? " checked" : ""}></label>
+        <label class="set-row"><span>${L("行番号を出す", "Show line numbers")}</span><input type="checkbox" class="set-toggle" data-pref="gutter"${prefs.gutter ? " checked" : ""}></label>
       </section>`;
-    const { el } = openDialog("設定", body, { wide: true });
+    const { el } = openDialog(L("設定", "Settings"), body, { wide: true });
     el.querySelectorAll("[data-theme-card]").forEach((card) => card.addEventListener("click", () => {
       app.setTheme(card.dataset.themeCard);
       el.querySelectorAll("[data-theme-card]").forEach((c) => c.setAttribute("aria-checked", String(c === card)));
@@ -645,7 +648,7 @@
 
   function openKeys() {
     const rows = commands.filter((c) => c.key).map((c) => `<tr><td>${esc(c.label)}</td><td><kbd>${esc(c.key)}</kbd></td></tr>`).join("");
-    openDialog("キーボードショートカット", `<table class="keys-table"><tbody>${rows}<tr><td>名前の変更（エクスプローラー）</td><td><kbd>F2</kbd></td></tr><tr><td>削除（エクスプローラー）</td><td><kbd>Delete</kbd></td></tr></tbody></table>`, { wide: true });
+    openDialog(L("キーボードショートカット", "Keyboard Shortcuts"), `<table class="keys-table"><tbody>${rows}<tr><td>${L("名前の変更（エクスプローラー）", "Rename (Explorer)")}</td><td><kbd>F2</kbd></td></tr><tr><td>${L("削除（エクスプローラー）", "Delete (Explorer)")}</td><td><kbd>Delete</kbd></td></tr></tbody></table>`, { wide: true });
   }
 
   let chord = false;

@@ -19,7 +19,10 @@ const SOURCE_FILES = [
   "migrate.py",
   "modules.py",
   "testing.py",
+  "i18n.py",
 ];
+// 英語版の Playground は playground-worker.js?lang=en で呼ぶ。
+const LANG = new URL(self.location.href).searchParams.get("lang") === "en" ? "en" : "ja";
 
 let pyodide = null;
 let readyPromise = null;
@@ -88,6 +91,8 @@ async function boot() {
 
     const metadata = JSON.parse(pyodide.runPython(`
 import json
+from popcorn_lang.i18n import set_language
+set_language("${LANG}")
 from popcorn_lang.language_meta import KEYWORDS, SPECIAL_FORMS
 from popcorn_lang.gallery import public_gallery
 from popcorn_lang.lessons import public_lessons
@@ -99,7 +104,7 @@ json.dumps({
     "specialForms": list(SPECIAL_FORMS),
     "keywords": list(KEYWORDS),
     "lessons": public_lessons(),
-    "gallery": public_gallery(),
+    "gallery": public_gallery("${LANG}"),
 }, ensure_ascii=False)
 `));
     self.postMessage({ type: "ready", ...metadata });

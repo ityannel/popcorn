@@ -19,6 +19,7 @@ from .lexer import LexerError
 from .migrate import MigrationError, migrate_braces
 from .parser import ParseError
 from .evaluator import EvaluatorError, PopCornError
+from .i18n import t
 from .testing import run_virtual_test_paths
 
 
@@ -63,7 +64,7 @@ async def run_command(argv: list[str], files: dict[str, str]) -> dict:
     if not isinstance(source, str):
         return {"code": 1, "error": f"IOError: [Errno 2] No such file or directory: '{options.file}'"}
     if source.startswith("data:"):
-        return {"code": 1, "error": f"IOError: '{path}' はテキストのファイルではありません"}
+        return {"code": 1, "error": t(f"IOError: '{path}' はテキストのファイルではありません", f"IOError: '{path}' is not a text file")}
 
     try:
         if options.migrate:
