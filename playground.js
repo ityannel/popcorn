@@ -1178,10 +1178,12 @@ doubled >> Display.`;
       [`popcorn --migrate ${file}`, L("古い { } ブロックを : と字下げに書きかえる", "rewrite old { } blocks to : and indentation")],
       ["popcorn --version", L("版を表示する", "print the version")],
       ["popcorn", L("REPL を始める（:quit で終わる）", "start the REPL (:quit to leave)")],
-      [L("ls [フォルダー]", "ls [folder]"), L("ファイルの一覧", "list files")],
-      [L("cat ファイル", "cat file"), L("ファイルの中身を表示する", "print a file")],
+      ["ls / cd / pwd", L("ファイルの一覧・フォルダーの移動・いまのフォルダー", "list, change and show folders")],
+      ["mkdir / touch", L("フォルダー・空のファイルを作る", "make a folder or an empty file")],
+      ["rm [-r] / mv / cp [-r]", L("消す・動かす（名前を変える）・写す", "remove, move (rename) and copy")],
+      ["cat / open", L("中身を表示する・エディターで開く", "print a file or open it in the editor")],
+      [L("echo 文字 > ファイル", "echo text > file"), L("ファイルに書く（>> で追記）", "write to a file (>> appends)")],
       ["clear", L("画面を消す（Ctrl+L）", "clear the screen (Ctrl+L)")],
-      ["help", L("この一覧", "this list")],
     ];
     const width = Math.max(...rows.map(([command]) => textWidth(command)));
     return rows.map(([command, text]) => `  ${command}${" ".repeat(width - textWidth(command) + 2)}${text}`).join("\n");
@@ -1200,7 +1202,7 @@ doubled >> Display.`;
   function setTerminalMode(mode) {
     terminalMode = mode;
     replPrompt = ">>";
-    setCommandPrompt(mode === "repl" ? replPrompt : "$");
+    setCommandPrompt(mode === "repl" ? replPrompt : shellPrompt());
   }
 
   function focusCommandInput() {
@@ -1213,7 +1215,7 @@ doubled >> Display.`;
     selectResultTab("output");
     if (compactViewport.matches) openMobileResultDrawer({ expanded: true });
     else setMobilePane("result");
-    if (!running) setCommandPrompt(terminalMode === "repl" ? replPrompt : "$");
+    if (!running) setCommandPrompt(terminalMode === "repl" ? replPrompt : shellPrompt());
     focusCommandInput();
   }
 
@@ -1247,18 +1249,36 @@ doubled >> Display.`;
     return { words };
   }
 
+  // ターミナルのいまのフォルダー（"" はいちばん上）
+  let terminalCwd = "";
+  const shellPrompt = () => (terminalCwd ? `${terminalCwd} $` : "$");
+  const SHELL_COMMANDS = ["popcorn", "ls", "cd", "pwd", "mkdir", "touch", "rm", "mv", "cp", "cat", "echo", "open", "clear", "help"];
+
+  // "a/../b" や "/x" を，Playground のパス（先頭の / なし）にする。いちばん上より上へは出ない。
+  function resolvePath(target, base = terminalCwd) {
+    const raw = String(target ?? "");
+    const parts = raw.startsWith("/") ? [] : base.split("/").filter(Boolean);
+    raw.split("/").forEach((part) => {
+      if (!part || part === ".") return;
+      if (part === "..") parts.pop();
+      else parts.push(part);
+    });
+    return parts.join("/");
+  }
+
+  const isDirectory = (path) => path === "" || isFolder(path);
+  const fileText = (path) => (path === activeFile && editorOwnsFile() ? getSource() : files[path]);
+
   function knownPaths() {
     const paths = new Set(Object.keys(files));
-    Object.keys(files).forEach((path) => {
-      const parts = path.split("/");
-      for (let depth = 1; depth < parts.length; depth += 1) paths.add(`${parts.slice(0, depth).join("/")}/`);
-    });
-    (typeof folders !== "undefined" ? folders : []).forEach((folder) => paths.add(`${String(folder).replace(/\/$/, "")}/`));
+    allFolders().forEach((folder) => paths.add(`${folder}/`));
     return [...paths].sort();
   }
 
-  function listDirectory(target = "") {
-    const prefix = target.replace(/^\.?\/?/, "").replace(/\/?$/, target && target !== "." ? "/" : "");
+  function listDirectory(target) {
+    const folder = resolvePath(target);
+    if (!isDirectory(folder)) return files[folder] !== undefined ? [baseOf(folder)] : null;
+    const prefix = folder ? `${folder}/` : "";
     const children = new Set();
     knownPaths().forEach((path) => {
       if (!path.startsWith(prefix) || path === prefix) return;
@@ -1266,7 +1286,6 @@ doubled >> Display.`;
       const slash = rest.indexOf("/");
       children.add(slash === -1 ? rest : rest.slice(0, slash + 1));
     });
-    if (!children.size && prefix) return null;
     return [...children].sort((a, b) => (b.endsWith("/") - a.endsWith("/")) || a.localeCompare(b));
   }
 
@@ -1276,14 +1295,22 @@ doubled >> Display.`;
     const after = input.value.slice(input.selectionEnd);
     const match = /(\S*)$/.exec(before);
     const partial = match[1].replace(/^["']/, "");
-    if (!before.trim()) return; // 何も打っていないときは補完しない
+    if (!before.trim() || terminalMode === "repl") return; // 何も打っていないときは補完しない
     const words = before.trim().split(/\s+/);
     const first = words.length <= 1 && !/\s$/.test(before);
     let candidates;
-    if (terminalMode === "repl") return;
-    if (first) candidates = ["popcorn", "ls", "cat", "clear", "help"];
-    else candidates = [...(words[0] === "popcorn" ? POPCORN_OPTIONS : []), ...knownPaths()];
-    candidates = candidates.filter((candidate) => candidate.startsWith(partial));
+    if (first) {
+      candidates = SHELL_COMMANDS.filter((name) => name.startsWith(partial));
+    } else {
+      // いまのフォルダーから見た名前で補完する
+      const slash = partial.lastIndexOf("/");
+      const dirPart = slash === -1 ? "" : partial.slice(0, slash + 1);
+      const children = listDirectory(dirPart || ".") || [];
+      candidates = [
+        ...(words[0] === "popcorn" ? POPCORN_OPTIONS : []),
+        ...children.map((name) => dirPart + name),
+      ].filter((candidate) => candidate.startsWith(partial));
+    }
     if (!candidates.length) return;
     let common = candidates[0];
     candidates.forEach((candidate) => {
@@ -1301,6 +1328,184 @@ doubled >> Display.`;
     const caret = head.length + completed.length;
     input.setSelectionRange(caret, caret);
   }
+
+  // エクスプローラーやエディターを，ファイルの変更に合わせる
+  function afterFileChange({ reopen = false } = {}) {
+    if (!openTabs.length || !openTabs.some((path) => files[path] !== undefined || path === SPEC_FILE)) {
+      if (!Object.keys(files).length) files["main.pop"] = "";
+      openTabs = [Object.keys(files)[0]];
+    }
+    openTabs = openTabs.filter((path) => files[path] !== undefined || path === SPEC_FILE);
+    if (activeFile !== SPEC_FILE && files[activeFile] === undefined) {
+      activeFile = openTabs[0];
+      selected = activeFile;
+      showFile(activeFile);
+    } else if (reopen && activeFile !== SPEC_FILE && editorOwnsFile()) {
+      setSource(files[activeFile], { markChanged: false, focus: false });
+    }
+    persistFiles();
+    renderExplorer();
+  }
+
+  function splitFlags(words) {
+    const flags = new Set();
+    const names = [];
+    let ended = false;
+    words.forEach((word) => {
+      if (!ended && word === "--") ended = true;
+      else if (!ended && /^-[a-zA-Z]+$/.test(word)) [...word.slice(1)].forEach((flag) => flags.add(flag));
+      else names.push(word);
+    });
+    return { flags, names };
+  }
+
+  const shellError = (command, ja, en) => terminalWrite(`${command}: ${L(ja, en)}`, "term-error");
+
+  function makeFolder(path) {
+    let current = path;
+    while (current) {
+      if (!folders.includes(current)) folders.push(current);
+      current = parentOf(current);
+    }
+  }
+
+  function copyInto(from, to) {
+    if (isFolder(from)) {
+      makeFolder(to);
+      Object.keys(files).filter((path) => path.startsWith(`${from}/`)).forEach((path) => { files[to + path.slice(from.length)] = files[path]; });
+      allFolders().filter((path) => path.startsWith(`${from}/`)).forEach((path) => makeFolder(to + path.slice(from.length)));
+    } else {
+      files[to] = fileText(from);
+    }
+  }
+
+  // シェルの組み込みコマンド。ファイルはこのブラウザーの中だけにある
+  const SHELL = {
+    clear() { elements.terminalLog.replaceChildren(); },
+    cls() { SHELL.clear(); },
+    help() { terminalWrite(terminalUsage(), "term-note"); },
+    pwd() { terminalWrite(`/${terminalCwd}`); },
+    cd(args) {
+      const target = resolvePath(args[0] ?? "/");
+      if (!isDirectory(target)) { shellError("cd", `'${args[0]}' というフォルダーはない`, `no folder named '${args[0]}'`); return; }
+      terminalCwd = target;
+      setCommandPrompt(shellPrompt());
+    },
+    ls(args) {
+      const { names } = splitFlags(args);
+      const targets = names.length ? names : ["."];
+      targets.forEach((target) => {
+        const children = listDirectory(target);
+        if (!children) { shellError("ls", `'${target}' というファイルもフォルダーもない`, `no file or folder named '${target}'`); return; }
+        if (targets.length > 1) terminalWrite(`${target}:`, "term-note");
+        if (children.length) terminalWrite(children.join("  "));
+      });
+    },
+    dir(args) { SHELL.ls(args); },
+    mkdir(args) {
+      const { names } = splitFlags(args);
+      if (!names.length) { shellError("mkdir", "作るフォルダーの名前を書く", "name a folder"); return; }
+      names.forEach((name) => {
+        const path = resolvePath(name);
+        if (!path || files[path] !== undefined) { shellError("mkdir", `'${name}' はもうある`, `'${name}' already exists`); return; }
+        makeFolder(path);
+      });
+      afterFileChange();
+    },
+    touch(args) {
+      if (!args.length) { shellError("touch", "作るファイルの名前を書く", "name a file"); return; }
+      args.forEach((name) => {
+        const path = resolvePath(name);
+        if (!path || isFolder(path)) { shellError("touch", `'${name}' はフォルダーだ`, `'${name}' is a folder`); return; }
+        if (files[path] === undefined) files[path] = "";
+      });
+      afterFileChange();
+    },
+    rm(args) {
+      const { flags, names } = splitFlags(args);
+      if (!names.length) { shellError("rm", "消すファイルの名前を書く", "name a file"); return; }
+      if (editorOwnsFile()) files[activeFile] = getSource();
+      names.forEach((name) => {
+        const path = resolvePath(name);
+        if (!path) { shellError("rm", "いちばん上のフォルダーは消せない", "can't remove the top folder"); return; }
+        if (isFolder(path)) {
+          if (!flags.has("r")) { shellError("rm", `'${name}' はフォルダーだ（中身ごと消すときは rm -r）`, `'${name}' is a folder (use rm -r)`); return; }
+          const doomed = (p) => p === path || p.startsWith(`${path}/`);
+          Object.keys(files).filter(doomed).forEach((p) => delete files[p]);
+          folders = folders.filter((p) => !doomed(p));
+          expanded = expanded.filter((p) => !doomed(p));
+          if (doomed(terminalCwd)) { terminalCwd = parentOf(path); setCommandPrompt(shellPrompt()); }
+        } else if (files[path] !== undefined) {
+          delete files[path];
+        } else if (!flags.has("f")) {
+          shellError("rm", `'${name}' というファイルはない`, `no file named '${name}'`);
+        }
+      });
+      afterFileChange();
+    },
+    mv(args) {
+      const { names } = splitFlags(args);
+      if (names.length < 2) { shellError("mv", "mv 元 先 の形で書く", "usage: mv from to"); return; }
+      const to = resolvePath(names[names.length - 1]);
+      const sources = names.slice(0, -1);
+      if (sources.length > 1 && !isDirectory(to)) { shellError("mv", `'${names[names.length - 1]}' というフォルダーはない`, `no folder named '${names[names.length - 1]}'`); return; }
+      sources.forEach((name) => {
+        const from = resolvePath(name);
+        if (!from || (files[from] === undefined && !isFolder(from))) { shellError("mv", `'${name}' はない`, `no file or folder named '${name}'`); return; }
+        const target = isDirectory(to) ? joinPath(to, baseOf(from)) : to;
+        if (!isDirectory(parentOf(target))) makeFolder(parentOf(target));
+        relocate(from, target);
+      });
+      afterFileChange();
+    },
+    cp(args) {
+      const { flags, names } = splitFlags(args);
+      if (names.length < 2) { shellError("cp", "cp 元 先 の形で書く", "usage: cp from to"); return; }
+      const to = resolvePath(names[names.length - 1]);
+      const sources = names.slice(0, -1);
+      if (sources.length > 1 && !isDirectory(to)) { shellError("cp", `'${names[names.length - 1]}' というフォルダーはない`, `no folder named '${names[names.length - 1]}'`); return; }
+      if (editorOwnsFile()) files[activeFile] = getSource();
+      sources.forEach((name) => {
+        const from = resolvePath(name);
+        if (isFolder(from) && !flags.has("r")) { shellError("cp", `'${name}' はフォルダーだ（中身ごと写すときは cp -r）`, `'${name}' is a folder (use cp -r)`); return; }
+        if (!from || (files[from] === undefined && !isFolder(from))) { shellError("cp", `'${name}' はない`, `no file or folder named '${name}'`); return; }
+        const target = isDirectory(to) ? joinPath(to, baseOf(from)) : to;
+        if (target === from || target.startsWith(`${from}/`)) { shellError("cp", `'${name}' をそこへは写せない`, `can't copy '${name}' there`); return; }
+        if (!isDirectory(parentOf(target))) makeFolder(parentOf(target));
+        copyInto(from, target);
+      });
+      afterFileChange({ reopen: true });
+    },
+    cat(args) {
+      if (!args.length) { shellError("cat", "表示するファイルを書く", "name a file"); return; }
+      args.forEach((name) => {
+        const path = resolvePath(name);
+        const content = fileText(path);
+        if (typeof content !== "string") shellError("cat", `'${name}' というファイルはない`, `no file named '${name}'`);
+        else if (fileMode(path) !== "text") shellError("cat", `'${name}' はテキストのファイルではない`, `'${name}' is not a text file`);
+        else if (content) terminalWrite(content);
+      });
+    },
+    echo(args) {
+      // echo 文字 > ファイル / >> ファイル で書きこむ
+      const at = args.findIndex((word) => word === ">" || word === ">>");
+      const text = (at === -1 ? args : args.slice(0, at)).join(" ");
+      if (at === -1) { terminalWrite(text); return; }
+      const name = args[at + 1];
+      const path = name && resolvePath(name);
+      if (!path || isFolder(path)) { shellError("echo", "書きこむファイルの名前を書く", "name a file to write"); return; }
+      if (editorOwnsFile()) files[activeFile] = getSource();
+      const previous = typeof files[path] === "string" && args[at] === ">>" ? files[path] : "";
+      files[path] = `${previous}${previous && !previous.endsWith("\n") ? "\n" : ""}${text}\n`;
+      if (!isDirectory(parentOf(path))) makeFolder(parentOf(path));
+      afterFileChange({ reopen: true });
+    },
+    open(args) {
+      const path = resolvePath(args[0] ?? "");
+      if (files[path] === undefined) { shellError("open", `'${args[0] ?? ""}' というファイルはない`, `no file named '${args[0] ?? ""}'`); return; }
+      openFile(path);
+    },
+  };
 
   function rememberCommand(line) {
     if (line.trim() && commandHistory[commandHistory.length - 1] !== line) {
@@ -1340,32 +1545,11 @@ doubled >> Display.`;
     if (parsed.error) { terminalWrite(parsed.error, "term-error"); return; }
     const [command, ...rest] = parsed.words;
     if (!command) return;
-    if (command === "clear" || command === "cls") { elements.terminalLog.replaceChildren(); return; }
-    if (command === "help") { terminalWrite(terminalUsage(), "term-note"); return; }
-    if (command === "ls" || command === "dir") {
-      const targets = rest.length ? rest : [""];
-      targets.forEach((target) => {
-        const children = listDirectory(target);
-        if (!children) terminalWrite(L(`ls: '${target}' というフォルダーはない`, `ls: no folder named '${target}'`), "term-error");
-        else terminalWrite(children.join("  ") || L("（ファイルはない）", "(no files)"));
-      });
-      return;
-    }
-    if (command === "cat") {
-      if (!rest.length) { terminalWrite(L("cat: 表示するファイルを書く（例: cat main.pop）", "cat: name a file (e.g. cat main.pop)"), "term-error"); return; }
-      rest.forEach((target) => {
-        const path = target.replace(/^\.?\//, "");
-        const content = path === activeFile && editorOwnsFile() ? getSource() : files[path];
-        if (typeof content !== "string") terminalWrite(L(`cat: '${target}' というファイルはない`, `cat: no file named '${target}'`), "term-error");
-        else if (fileMode(path) !== "text") terminalWrite(L(`cat: '${target}' はテキストのファイルではない`, `cat: '${target}' is not a text file`), "term-error");
-        else terminalWrite(content);
-      });
-      return;
-    }
     if (command === "popcorn" || command === "pop") {
-      startCommand({ type: "command", argv: rest });
+      startCommand({ type: "command", argv: rest, cwd: terminalCwd });
       return;
     }
+    if (Object.hasOwn(SHELL, command)) { SHELL[command](rest); return; }
     if (/\.pop(corn)?$/i.test(command)) {
       terminalWrite(L(`ファイルを実行するときは，前に popcorn をつける: popcorn ${line.trim()}`, `To run a file, put popcorn first: popcorn ${line.trim()}`), "term-error");
       return;
@@ -1427,12 +1611,12 @@ doubled >> Display.`;
   function finishCommand() {
     currentInputId = null;
     elements.commandForm.classList.remove("is-busy");
-    setCommandPrompt(terminalMode === "repl" ? replPrompt : "$");
+    setCommandPrompt(terminalMode === "repl" ? replPrompt : shellPrompt());
     focusCommandInput();
   }
 
   function bindTerminal() {
-    setCommandPrompt("$");
+    setCommandPrompt(shellPrompt());
     elements.commandForm.addEventListener("submit", (event) => {
       event.preventDefault();
       submitCommandLine();

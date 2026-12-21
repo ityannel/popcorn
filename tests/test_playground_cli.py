@@ -101,3 +101,15 @@ def test_repl_can_quit_or_cancel_in_the_middle_of_a_statement(capsys):
     assert cancelled == {"prompt": ">> "}
     assert quit == {"quit": True} and buffer == []
     assert capsys.readouterr().out.splitlines() == ["1"]
+
+
+def test_paths_are_relative_to_the_terminal_folder(capsys):
+    result = asyncio.run(run_command(["hi.pop"], dict(FILES), cwd="lib"))
+    assert result == {"code": 0}
+    result = asyncio.run(run_command(["../main.pop", "x"], dict(FILES), cwd="lib"))
+    assert result == {"code": 0}
+    assert capsys.readouterr().out.splitlines() == ['["x"]', "hi"]
+    result = asyncio.run(run_command(["test"], dict(FILES), cwd="tests"))
+    assert result == {"code": 0} and "tests/add_test.pop" in capsys.readouterr().out
+    result = asyncio.run(run_command(["test"], dict(FILES), cwd="lib"))
+    assert result == {"code": 1}

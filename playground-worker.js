@@ -222,10 +222,11 @@ function prepareTerminalRun(runtime, secrets) {
 }
 
 // コマンドライン（popcorn に続く引数）。CLI の popcorn コマンドと同じ使い方
-async function runCommand(argv, files, secrets) {
+async function runCommand(argv, files, secrets, cwd = "") {
   const runtime = await boot();
   prepareTerminalRun(runtime, secrets);
   runtime.globals.set("__popcorn_argv", JSON.stringify(argv));
+  runtime.globals.set("__popcorn_cwd", String(cwd ?? ""));
   runtime.globals.set("__popcorn_files", JSON.stringify(files ?? {}));
   const payload = await runtime.runPythonAsync(`
 import json
@@ -236,7 +237,7 @@ from popcorn_lang import pop_builtins as __pop_builtins
 __started = time.perf_counter()
 __pop_builtins.BROWSER_ENV = json.loads(__popcorn_secrets)
 try:
-    __payload = await run_command(json.loads(__popcorn_argv), json.loads(__popcorn_files))
+    __payload = await run_command(json.loads(__popcorn_argv), json.loads(__popcorn_files), __popcorn_cwd)
 finally:
     __pop_builtins.BROWSER_ENV = {}
 if __payload.get("repl"):
@@ -405,7 +406,7 @@ self.addEventListener("message", (event) => {
     const files = message.files && typeof message.files === "object" ? message.files : {};
     const secrets = message.secrets && typeof message.secrets === "object" ? message.secrets : {};
     const task = message.type === "command"
-      ? runCommand(Array.isArray(message.argv) ? message.argv.map(String) : [], files, secrets)
+      ? runCommand(Array.isArray(message.argv) ? message.argv.map(String) : [], files, secrets, message.cwd)
       : runReplLine(String(message.line ?? ""), files, secrets, message.cancel === true);
     task.catch((error) => {
       self.postMessage({
