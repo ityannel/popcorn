@@ -370,7 +370,263 @@ GALLERY = (
 )
 
 
-def public_gallery() -> list[dict[str, Any]]:
-    """Return the JSON-safe gallery shown by the Playground."""
+# English Playground (/en/playground/). Each entry replaces the Japanese texts of
+# the example with the same id; "code" is left out when the code has no Japanese.
+GALLERY_EN: dict[str, dict[str, str]] = {
+    "hello-pipeline": {
+        "category": "First steps",
+        "title": "First steps｜Send a value down the pipe",
+        "description": "Send 42 into the pipe and name it answer.",
+        "code": '42 >> answer.\n"The answer is {answer}." >> Display.',
+    },
+    "map-double": {
+        "category": "Lists",
+        "title": "Lists｜Double every number",
+        "description": "Map doubles every number in the list.",
+    },
+    "filter-even": {
+        "category": "Lists",
+        "title": "Lists｜Keep the even numbers",
+        "description": "Filter keeps only the numbers that match a condition.",
+    },
+    "fizzbuzz": {
+        "category": "Classics",
+        "title": "Classics｜Take on FizzBuzz",
+        "description": "Turn 1 to 30 into Fizz, Buzz and FizzBuzz.",
+    },
+    "fortune": {
+        "category": "Mini games",
+        "title": "Mini games｜Today's fortune",
+        "description": "Type your name and get a random fortune for today.",
+        "code": (
+            '"What is your name? " >> Input >> name.\n'
+            '["Excellent", "Great", "Good", "Fair", "So-so"] >> fortunes.\n'
+            "(0, 4) >> Random >> fortune_index.\n"
+            "fortunes >> Get(fortune_index) >> fortune.\n\n"
+            '"{name}, your fortune today is \\"{fortune}\\"!" >> Display.'
+        ),
+    },
+    "number-guess": {
+        "category": "Mini games",
+        "title": "Mini games｜Guess the number",
+        "description": "Guess a secret number from 1 to 10 in one try.",
+        "code": (
+            "(1, 10) >> Random >> secret.\n"
+            '"Guess a number from 1 to 10: " >> Input >> Num >> guess.\n'
+            "\n"
+            "guess >> Check:\n"
+            "    when @ == secret:\n"
+            '        "Spot on!".\n'
+            "    else:\n"
+            '        "So close! The answer was {secret}.".\n'
+            ">> message.\n"
+            "\n"
+            "message >> Display."
+        ),
+    },
+    "rock-paper-scissors": {
+        "category": "Mini games",
+        "title": "Mini games｜Rock, paper, scissors",
+        "description": "Type rock, paper or scissors and play against the robot.",
+        "code": (
+            '["rock", "paper", "scissors"] >> hands.\n'
+            '"Rock, paper or scissors? " >> Input >> choice.\n'
+            '(0, 2) >> Random >> robot_index.\n'
+            'hands >> Get(robot_index) >> robot.\n'
+            '\n'
+            'choice >> Check:\n'
+            '    when @ == robot:\n'
+            '        "A tie! You and the robot both chose {choice}.".\n'
+            '    else:\n'
+            '        "You chose {choice}, the robot chose {robot}!".\n'
+            '>> result.\n'
+            '\n'
+            'result >> Display.'
+        ),
+    },
+    "dice-battle": {
+        "category": "Mini games",
+        "title": "Mini games｜Dice battle",
+        "description": "Roll two dice. The bigger number wins.",
+        "code": (
+            "(1, 6) >> Random >> player.\n"
+            "(1, 6) >> Random >> robot.\n"
+            "\n"
+            "player >> Check:\n"
+            "    when @ > robot:\n"
+            '        "You win! {player} to {robot}".\n'
+            "    when @ == robot:\n"
+            '        "A draw! Both rolled {player}".\n'
+            "    else:\n"
+            '        "The robot wins! {player} to {robot}".\n'
+            ">> result.\n"
+            "\n"
+            "result >> Display."
+        ),
+    },
+    "quiz": {
+        "category": "Mini games",
+        "title": "Mini games｜A one-question quiz",
+        "description": "A tiny quiz that checks your answer with Check.",
+        "code": (
+            '"What is the capital of Japan? " >> Input >> answer.\n'
+            '\n'
+            'answer >> Check:\n'
+            '    when @ == "Tokyo":\n'
+            '        "Correct!".\n'
+            '    else:\n'
+            '        "Not quite. The answer is Tokyo.".\n'
+            '>> result.\n'
+            '\n'
+            'result >> Display.'
+        ),
+    },
+    "countdown": {
+        "category": "Loops",
+        "title": "Loops｜Count down",
+        "description": "Loop counts from 5 to 0 and stops safely with Break and a trailing when.",
+        "code": (
+            "5 >> Loop as count:\n"
+            "    count >> Display.\n"
+            '    "Liftoff!" >> Break when count == 0.\n'
+            "    count - 1.\n"
+            ">> result.\n"
+            "\n"
+            "result >> Display."
+        ),
+    },
+    "shopping-total": {
+        "category": "Everyday",
+        "title": "Everyday｜Add up the shopping",
+        "description": "Reduce adds up the prices.",
+        "code": (
+            "[1.20, 2.50, 0.80, 3.00] >> Reduce(0) as (acc, price):\n"
+            "    acc + price.\n"
+            ">> total.\n"
+            "\n"
+            '"The total is ${total:2}." >> Display.'
+        ),
+    },
+    "string-greeting": {
+        "category": "Text",
+        "title": "Text｜Make a greeting",
+        "description": "String interpolation puts a name into the message.",
+        "code": (
+            '"Mika" >> name.\n'
+            '"Hello, {name}!" >> message.\n\n'
+            "message >> Display."
+        ),
+    },
+    "word-counter": {
+        "category": "Text",
+        "title": "Text｜Count the words",
+        "description": "Split breaks the sentence apart and Length counts the words.",
+        "code": (
+            '"pop pop corn" >> Split(" ") >> words.\n'
+            "words >> Length >> count.\n\n"
+            '"There are {count} words." >> Display.'
+        ),
+    },
+    "list-sum": {
+        "category": "Lists",
+        "title": "Lists｜Find the total",
+        "description": "Sum adds up the numbers in a list.",
+        "code": (
+            "[3, 5, 8, 13] >> numbers.\n"
+            "numbers >> Sum >> total.\n\n"
+            '"The total is {total}." >> Display.'
+        ),
+    },
+    "list-append": {
+        "category": "Lists",
+        "title": "Lists｜Add to the plan",
+        "description": "Append makes a new list and leaves the original as it is.",
+        "code": (
+            '["breakfast", "a walk"] >> plan.\n'
+            'plan >> Append("write PopCorn") >> today.\n\n'
+            "today >> Display."
+        ),
+    },
+    "sort-ranking": {
+        "category": "Lists",
+        "title": "Lists｜Rank by score",
+        "description": "SortDesc sorts a list of dicts from the highest score.",
+    },
+    "group-colors": {
+        "category": "Lists",
+        "title": "Lists｜Group by color",
+        "description": "Group gathers the items that share a key.",
+    },
+    "dict-update": {
+        "category": "Dicts",
+        "title": "Dicts｜Update a profile",
+        "description": "Update changes a dict without touching the original.",
+    },
+    "fork-statistics": {
+        "category": "Summaries",
+        "title": "Summaries｜Compute several results at once",
+        "description": "A labeled Fork puts several results from one list into a dict.",
+    },
+    "zip-add": {
+        "category": "Summaries",
+        "title": "Summaries｜Add two lists",
+        "description": "Zip pairs up two lists, then Map adds each pair.",
+    },
+    "try-catch-parse": {
+        "category": "Errors",
+        "title": "Errors｜Convert to a number safely",
+        "description": "Try and Catch take the conversion error and return a fallback value.",
+        "code": (
+            '"abc" >> Try:\n'
+            '    @ >> Num.\n'
+            'Catch as err:\n'
+            '    "Used 0 because of an error ({err::type})" >> Display.\n'
+            '    0.\n'
+            '>> number.\n'
+            '\n'
+            'number >> Display.'
+        ),
+    },
+    "lucky-snack": {
+        "category": "Mini games",
+        "title": "Mini games｜Snack roulette",
+        "description": "Random and Get pick today's snack.",
+        "code": (
+            '["popcorn", "pudding", "cookies", "donuts"] >> snacks.\n'
+            "(0, 3) >> Random >> index.\n"
+            "snacks >> Get(index) >> snack.\n\n"
+            '"Today\'s snack is {snack}." >> Display.'
+        ),
+    },
+    "write-tests": {
+        "category": "Tests",
+        "title": "Tests｜Check that a function is right",
+        "description": "Functions whose names start with Test run as tests after the program. Change a number in Expect to see a failure too.",
+        "code": (
+            "(price, rate) >> pop Discount:\n"
+            "    price * (100 - rate) / 100 >> Round.\n"
+            "\n"
+            "pop TestDiscount:\n"
+            "    1000 >> Discount(20) >> Expect(800).\n"
+            "    999 >> Discount(10) >> Expect(899).\n"
+            "\n"
+            "pop TestNoDiscount:\n"
+            "    500 >> Discount(0) >> Expect(500).\n"
+            "\n"
+            "pop TestPriceIsNumber:\n"
+            '    "a thousand" >> ExpectError(@ >> Discount(10), "TypeError").'
+        ),
+    },
+}
 
+
+def _english(example: dict[str, Any]) -> dict[str, Any]:
+    return {**example, **GALLERY_EN.get(example["id"], {})}
+
+
+def public_gallery(lang: str = "ja") -> list[dict[str, Any]]:
+    """Return the JSON-safe gallery shown by the Playground (``lang`` is "ja" or "en")."""
+
+    if lang == "en":
+        return [_english(example) for example in GALLERY]
     return [dict(example) for example in GALLERY]
