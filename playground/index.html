@@ -358,7 +358,6 @@
           <button id="diagnosticsTab" class="result-tab" data-result-tab="diagnostics" role="tab" aria-selected="false" aria-controls="diagnosticsPanel" tabindex="-1">
             問題 <span id="diagnosticCount" class="count">0</span>
           </button>
-          <button id="terminalTab" class="result-tab" data-result-tab="terminal" role="tab" aria-selected="false" aria-controls="terminalPanel" tabindex="-1">ターミナル</button>
           <button id="astTab" hidden class="result-tab detail-tab" data-result-tab="ast" role="tab" aria-selected="false" aria-controls="astPanel" tabindex="-1">構文木</button>
         </div>
         <div class="panel-actions">
@@ -368,21 +367,15 @@
         </div>
       </div>
       <div id="resultBody" class="result-body">
-        <pre id="outputPanel" class="result-panel" role="tabpanel" aria-labelledby="outputTab" tabindex="0"><span class="muted">実行結果はここに表示されます。</span></pre>
         <div id="diagnosticsPanel" class="result-panel diagnostics-panel" role="tabpanel" aria-labelledby="diagnosticsTab" tabindex="0" hidden>構文上の問題はありません。</div>
-        <div id="terminalPanel" class="result-panel terminal-panel" role="tabpanel" aria-labelledby="terminalTab" hidden>
+        <div id="outputPanel" class="result-panel terminal-panel" role="tabpanel" aria-labelledby="outputTab" tabindex="-1">
           <pre id="terminalLog" class="terminal-log" aria-live="polite"></pre>
           <form id="commandForm" class="command-line">
             <label id="commandPrompt" for="commandInput">$</label>
-            <input id="commandInput" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="コマンド" placeholder="popcorn main.pop 引数…">
+            <input id="commandInput" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="コマンド" placeholder="popcorn ファイル 引数…">
           </form>
         </div>
         <pre id="astPanel" class="result-panel" role="tabpanel" aria-labelledby="astTab" tabindex="0" hidden>実行後に構文木を表示します。</pre>
-        <form id="terminalInputForm" class="terminal-input" hidden>
-          <label id="terminalPrompt" for="terminalInput">入力</label>
-          <input id="terminalInput" autocomplete="off" spellcheck="false">
-          <button type="submit" aria-label="入力を送信" title="Enterで送信">↵</button>
-        </form>
       </div>
     </section>
   </main>

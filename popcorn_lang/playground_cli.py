@@ -23,8 +23,20 @@ from .i18n import t
 from .testing import run_virtual_test_paths
 
 
-def normalize_path(path: str) -> str:
-    return posixpath.normpath(str(path).lstrip("/"))
+def normalize_path(path: str, cwd: str = "") -> str:
+    """ターミナルのいまのフォルダー（cwd）から見たパスを，Playground のパスにする。"""
+    text = str(path)
+    joined = text.lstrip("/") if text.startswith("/") else posixpath.join(cwd, text)
+    parts: list[str] = []
+    for part in joined.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if parts:
+                parts.pop()
+        else:
+            parts.append(part)
+    return "/".join(parts) or "."
 
 
 def _parse(parser, argv: list[str]):
@@ -36,7 +48,7 @@ def _parse(parser, argv: list[str]):
         return None, code
 
 
-async def run_command(argv: list[str], files: dict[str, str]) -> dict:
+async def run_command(argv: list[str], files: dict[str, str], cwd: str = "") -> dict:
     """`popcorn` に続く引数（argv）を実行する。
 
     返す辞書:
@@ -46,11 +58,12 @@ async def run_command(argv: list[str], files: dict[str, str]) -> dict:
       repl   True なら REPL を始める
     """
     argv = [str(item) for item in argv]
-    if argv and argv[0] == "test" and normalize_path("test") not in files:
+    cwd = normalize_path(cwd).strip(".")
+    if argv and argv[0] == "test" and normalize_path("test", cwd) not in files:
         options, code = _parse(build_test_parser(), argv[1:])
         if options is None:
             return {"code": code}
-        targets = [str(path) for path in options.paths]
+        targets = [normalize_path(str(path), cwd) for path in options.paths] or [cwd or "."]
         return {"code": await run_virtual_test_paths(targets, files)}
 
     options, code = _parse(build_parser(), argv)
@@ -59,7 +72,7 @@ async def run_command(argv: list[str], files: dict[str, str]) -> dict:
     if options.file is None:
         return {"code": 0, "repl": True}
 
-    path = normalize_path(options.file.as_posix())
+    path = normalize_path(options.file.as_posix(), cwd)
     source = files.get(path)
     if not isinstance(source, str):
         return {"code": 1, "error": f"IOError: [Errno 2] No such file or directory: '{options.file}'"}
@@ -90,9 +103,13 @@ async def run_command(argv: list[str], files: dict[str, str]) -> dict:
 class PlaygroundRepl(ReplSession):
     """Playground の REPL。1 行ずつ受け取り、書き終わった文を実行する。"""
 
-    async def feed_line(self, line: str, files: dict[str, str]) -> dict:
-        if not self.buffer and line.strip() in {":quit", "exit"}:
+    async def feed_line(self, line: str, files: dict[str, str], *, cancel: bool = False) -> dict:
+        if line.strip() in {":quit", "exit"}:  # 書きかけの文があっても終われる
+            self.buffer.clear()
             return {"quit": True}
+        if cancel:  # Ctrl+C：書きかけの文を捨てる
+            self.buffer.clear()
+            return {"prompt": self.prompt}
         source = self.feed(line)
         if source is not None:
             await self.run(source, files=files)
