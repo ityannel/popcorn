@@ -1261,6 +1261,9 @@ for _name, _fn in (
 BUILTIN_PROCESS_ARGUMENTS = {"ExpectError": {1}}
 
 
+from .i18n import t as _t  # noqa: E402
+
+
 def _assertion_error(message: str):
     raise PopCornError("AssertionError", message)
 
@@ -1281,48 +1284,72 @@ def _difference_hint(expected, actual) -> str | None:
     expected_type = popcorn_type_name(expected)
     actual_type = popcorn_type_name(actual)
     if expected_type != actual_type:
-        hint = f"型がちがいます（期待した型: {expected_type}、実際の型: {actual_type}）。"
+        hint = _t(
+            f"型がちがいます（期待した型: {expected_type}、実際の型: {actual_type}）。",
+            f"The types differ (expected type: {expected_type}, actual type: {actual_type}). ",
+        )
         if {expected_type, actual_type} == {"Num", "Str"}:
-            hint += "数と文字列は、見た目が同じでも別の値です。Num や Str で型をそろえてから比べましょう。"
+            hint += _t(
+                "数と文字列は、見た目が同じでも別の値です。Num や Str で型をそろえてから比べましょう。",
+                "A number and a string are different values even when they look the same. Convert with Num or Str before comparing.",
+            )
         elif {expected_type, actual_type} == {"List", "Tuple"}:
-            hint += "値リスト (…) と List […] は別の値です。List で List に変換できます。"
+            hint += _t(
+                "値リスト (…) と List […] は別の値です。List で List に変換できます。",
+                "A value list (…) and a List […] are different values. Convert with List.",
+            )
         return hint
     if expected_type == "Num":
         expected_num, actual_num = float(expected), float(actual)
         if abs(expected_num - actual_num) <= 1e-9 * max(1.0, abs(expected_num), abs(actual_num)):
-            return (
+            return _t(
                 "小数の計算では、ごく小さな誤差が出ることがあります。"
-                "Round で桁をそろえてから比べましょう（例: @ >> Round(2)）。"
+                "Round で桁をそろえてから比べましょう（例: @ >> Round(2)）。",
+                "Decimal arithmetic can leave a tiny error. "
+                "Round both values before comparing (for example @ >> Round(2)).",
             )
         return None
     if expected_type == "Str":
         if expected.strip() == actual.strip():
-            return "前やうしろの空白や改行がちがいます。Trim で取り除けます。"
+            return _t("前やうしろの空白や改行がちがいます。Trim で取り除けます。", "Leading or trailing spaces or newlines differ. Trim removes them.")
         if expected.lower() == actual.lower():
-            return "大文字と小文字がちがいます。"
+            return _t("大文字と小文字がちがいます。", "Upper and lower case differ.")
         return None
     if expected_type in ("List", "Tuple"):
         if len(expected) != len(actual):
-            return f"要素の数がちがいます（期待: {len(expected)} 個、実際: {len(actual)} 個）。"
+            return _t(
+                f"要素の数がちがいます（期待: {len(expected)} 個、実際: {len(actual)} 個）。",
+                f"The number of items differs (expected: {len(expected)}, actual: {len(actual)}).",
+            )
         for index, (want, got) in enumerate(zip(expected, actual)):
             if not _values_equal(want, got):
-                return (
+                return _t(
                     f"添字 {index} の要素がちがいます"
-                    f"（期待: {_show_value(want)}、実際: {_show_value(got)}）。"
+                    f"（期待: {_show_value(want)}、実際: {_show_value(got)}）。",
+                    f"The item at index {index} differs"
+                    f" (expected: {_show_value(want)}, actual: {_show_value(got)}).",
                 )
         return None
     if expected_type == "Dict":
         missing = [key for key in expected if key not in actual]
         extra = [key for key in actual if key not in expected]
         if missing:
-            return "キー " + "、".join(f'"{key}"' for key in missing) + " がありません。"
+            return _t(
+                "キー " + "、".join(f'"{key}"' for key in missing) + " がありません。",
+                "Missing key " + ", ".join(f'"{key}"' for key in missing) + ".",
+            )
         if extra:
-            return "期待していないキー " + "、".join(f'"{key}"' for key in extra) + " があります。"
+            return _t(
+                "期待していないキー " + "、".join(f'"{key}"' for key in extra) + " があります。",
+                "Unexpected key " + ", ".join(f'"{key}"' for key in extra) + ".",
+            )
         for key in expected:
             if not _values_equal(expected[key], actual[key]):
-                return (
+                return _t(
                     f'キー "{key}" の値がちがいます'
-                    f"（期待: {_show_value(expected[key])}、実際: {_show_value(actual[key])}）。"
+                    f"（期待: {_show_value(expected[key])}、実際: {_show_value(actual[key])}）。",
+                    f'The value of key "{key}" differs'
+                    f" (expected: {_show_value(expected[key])}, actual: {_show_value(actual[key])}).",
                 )
     return None
 
@@ -1340,12 +1367,12 @@ def builtin_Expect(current, env, evaluator):
     lines = []
     if note:
         lines.append(note)
-    lines.append("期待した値と、実際の値がちがいます。")
-    lines.append(f"  期待した値: {_show_value(expected)}")
-    lines.append(f"  実際の値:   {_show_value(actual)}")
+    lines.append(_t("期待した値と、実際の値がちがいます。", "The actual value is not the expected value."))
+    lines.append(_t(f"  期待した値: {_show_value(expected)}", f"  expected: {_show_value(expected)}"))
+    lines.append(_t(f"  実際の値:   {_show_value(actual)}", f"  actual:   {_show_value(actual)}"))
     hint = _difference_hint(expected, actual)
     if hint:
-        lines.append(f"  ヒント: {hint}")
+        lines.append(_t(f"  ヒント: {hint}", f"  hint: {hint}"))
     _assertion_error("\n".join(lines))
 
 
@@ -1366,7 +1393,7 @@ def builtin_Assert(current, env, evaluator):
         )
     if condition:
         return True
-    _assertion_error(note or "条件が true になりませんでした（false でした）。")
+    _assertion_error(note or _t("条件が true になりませんでした（false でした）。", "The condition was not true (it was false)."))
 
 
 async def builtin_ExpectError(current, env, evaluator):
@@ -1398,18 +1425,21 @@ async def builtin_ExpectError(current, env, evaluator):
     except OSError as exc:
         error = {"type": "IOError", "message": str(exc)}
     else:
-        lines = ["エラーになるはずでしたが、エラーになりませんでした。"]
+        lines = [_t("エラーになるはずでしたが、エラーになりませんでした。", "Expected an error, but there was none.")]
         if wanted:
-            lines.append(f"  期待したエラー: {wanted}")
-        lines.append(f"  実際の結果:     {_show_value(result)}")
+            lines.append(_t(f"  期待したエラー: {wanted}", f"  expected error: {wanted}"))
+        lines.append(_t(f"  実際の結果:     {_show_value(result)}", f"  actual result:  {_show_value(result)}"))
         _assertion_error("\n".join(lines))
 
     if wanted and error["type"] != wanted:
-        _assertion_error(
+        _assertion_error(_t(
             "エラーにはなりましたが、エラーの分類がちがいます。\n"
             f"  期待したエラー: {wanted}\n"
-            f"  実際のエラー:   {error['type']}: {error['message']}"
-        )
+            f"  実際のエラー:   {error['type']}: {error['message']}",
+            "It raised an error, but of a different type.\n"
+            f"  expected error: {wanted}\n"
+            f"  actual error:   {error['type']}: {error['message']}",
+        ))
     return error
 
 

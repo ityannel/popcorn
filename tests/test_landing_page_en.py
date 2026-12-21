@@ -45,7 +45,7 @@ def test_english_page_loads_english_data():
     page = (ROOT / "en" / "index.html").read_text(encoding="utf-8")
     assert '<html lang="en">' in page
     assert '<script src="../lp/data.en.js"></script>' in page
-    assert 'href="../playground/"' in page
+    assert 'href="playground/"' in page  # the English Playground
     assert 'hreflang="en" href="https://popcorn.itya.site/en/"' in page
 
 

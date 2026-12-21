@@ -29,3 +29,23 @@ def test_public_gallery_is_json_safe_shape():
         <= example.keys()
         for example in gallery
     )
+
+
+JAPANESE = __import__("re").compile(r"[\u3040-\u30ff\u3400-\u9fff\uff01-\uff5e]")
+
+
+def test_every_gallery_example_has_english_texts():
+    english = public_gallery("en")
+    assert [example["id"] for example in english] == [example["id"] for example in GALLERY]
+    for example in english:
+        label, _, title = example["title"].partition("｜")
+        assert title, example["id"]
+        for text in (label, title, example["category"], example["description"], example["code"]):
+            assert not JAPANESE.search(text), (example["id"], text)
+
+
+def test_english_gallery_programs_parse_and_run():
+    for example in public_gallery("en"):
+        parse_source(example["code"])
+        if not example["interactive"]:
+            asyncio.run(evaluate(example["code"]))
