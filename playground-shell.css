@@ -64,7 +64,7 @@ html[data-theme="popcorn"] {
   --tk-const: #7c5cff;
   --tk-comment: #8a91ad;
   --tk-var: #13204a;
-  --tk-assign: #7c5cff;
+  --tk-assign: #8b3fd9;
   --tk-punct: #5d6789;
   --bg: #fff6e3;
   --panel: #fff6e3;
@@ -962,6 +962,10 @@ html[data-theme] #editor .ace_constant.ace_language,
 html[data-theme] #editor .ace_variable.ace_language { color: var(--tk-const) !important; }
 html[data-theme] #editor .ace_comment { color: var(--tk-comment) !important; font-style: normal; }
 html[data-theme] #editor .ace_punctuation { color: var(--tk-punct) !important; }
+/* 式の途中で使う変数は，最終代入先と同じ系統の色（少しだけ地の色を混ぜる）。関数の色とは別の色にする */
+html[data-theme] #editor .ace_variable.ace_other { color: color-mix(in srgb, var(--tk-assign) 80%, var(--tk-var)) !important; }
+/* 文字列の中の {式} の波括弧 */
+html[data-theme] #editor .ace_string.ace_interpolation { color: var(--tk-op) !important; }
 html[data-theme] #editor .ace_variable.ace_assignment.ace_final { color: var(--tk-assign) !important; font-style: normal !important; font-weight: 700 !important; }
 html[data-theme] #editor .ace_print-margin { display: none; }
 html[data-theme] #editor .ace_indent-guide { background: none; box-shadow: inset 1px 0 0 var(--soft-border); }
@@ -1580,7 +1584,6 @@ html[data-theme="popcorn-xinxin"] .app-header.titlebar {
 }
 html[data-theme="popcorn-xinxin"] .sidebar {
   background:
-    url("../lp/img/xinxin.png") right 14px bottom 12px / 36px 60px no-repeat,
     /* 水玉はいったん外す（戻すとき: 下の2行を有効にする）
     radial-gradient(circle, rgb(214 160 92 / 45%) 1.5px, transparent 2px) 0 0 / 14px 14px,
     radial-gradient(circle, rgb(214 160 92 / 30%) 1px, transparent 1.5px) 7px 7px / 14px 14px, */
@@ -1896,21 +1899,6 @@ html[data-theme="kao"] .diagnostic-item::before {
   -webkit-mask: url("playground/theme/kao-face-xx.webp") center / contain no-repeat;
   mask: url("playground/theme/kao-face-xx.webp") center / contain no-repeat;
 }
-html[data-theme="kao"] .sidebar::after {
-  content: "";
-  position: absolute;
-  right: 18px;
-  bottom: 14px;
-  width: 58px;
-  height: 58px;
-  background: #111;
-  -webkit-mask: url("playground/theme/kao-face-sleepy.webp") center / contain no-repeat;
-  mask: url("playground/theme/kao-face-sleepy.webp") center / contain no-repeat;
-  opacity: .85;
-  pointer-events: none;
-}
-html[data-theme="kao"] .sidebar { position: relative; }
-html[data-theme="kao"] body.is-running .sidebar::after { -webkit-mask-image: url("playground/theme/kao-face-open.webp"); mask-image: url("playground/theme/kao-face-open.webp"); }
 html[data-theme="kao"] #outputPanel.error { padding-right: 70px; position: relative; }
 html[data-theme="kao"] #outputPanel.error::after {
   content: "";

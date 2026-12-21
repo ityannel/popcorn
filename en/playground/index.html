@@ -299,7 +299,7 @@
       <div class="tool-menu-popover">
       <button id="formatButton" class="button mobile-only" type="button"><span class="ci" data-icon="wand" aria-hidden="true"></span> Format</button>
       <button id="copyCodeButton" class="button" type="button"><span class="ci" data-icon="copy" aria-hidden="true"></span> Copy</button>
-      <button id="downloadButton" class="button" type="button"><span class="ci" data-icon="save" aria-hidden="true"></span> Save</button>
+      <button id="downloadButton" class="button" type="button"><span class="ci" data-icon="cloud-download" aria-hidden="true"></span> Download</button>
       <button id="loadFileButton" class="button" type="button"><span class="ci" data-icon="folder-opened" aria-hidden="true"></span> Open</button>
       <input id="fileInput" class="sr-only" type="file" accept=".pop,.popcorn,text/plain">
       <button id="shareButton" class="button" type="button"><span class="ci" data-icon="share" aria-hidden="true"></span> Share</button>
@@ -320,6 +320,7 @@
       <button id="themeButton" class="button" type="button"><span class="ci" data-icon="color-mode" aria-hidden="true"></span> Color Theme</button>
       </div>
       </details>
+          <button id="saveFileButton" class="icon-btn" type="button" title="Save (Ctrl+S)" aria-label="Save (Ctrl+S)" disabled><span class="ci" data-icon="save" aria-hidden="true"></span></button>
           <button id="closeAllTabsButton" class="icon-btn" type="button" title="Close all tabs" aria-label="Close all tabs"><span class="ci" data-icon="close-all" aria-hidden="true"></span></button>
           <button id="stopButton" class="icon-btn danger" type="button" title="Stop" aria-label="Stop" disabled><span class="ci" data-icon="debug-stop" aria-hidden="true"></span></button>
           <button id="runButton" class="icon-btn run" type="button" title="Run (Ctrl+Enter)" disabled><span class="ci" data-icon="play" aria-hidden="true"></span><span class="run-label">Run</span></button>
@@ -392,7 +393,7 @@
     <div class="status-right">
       <button id="cursorStatus" class="status-item" type="button" title="Go to line">Ln 1, Col 1</button>
       <span id="characterStatus" class="status-item">0 chars</span>
-      <span id="saveStatus" class="status-item">Auto-save</span>
+      <span id="saveStatus" class="status-item">Saved</span>
       <span class="status-item">UTF-8</span>
       <button id="statusTheme" class="status-item" type="button" title="Color Theme"><span class="px" data-px="palette" aria-hidden="true"></span><span id="statusThemeName">PopCorn</span></button>
     </div>

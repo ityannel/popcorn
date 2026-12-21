@@ -47,7 +47,7 @@ doubled >> Display.`;
 
   const elements = Object.fromEntries(
     [
-      "runtimeStatus", "appStatus", "runButton", "stopButton", "closeAllTabsButton",
+      "runtimeStatus", "appStatus", "runButton", "stopButton", "closeAllTabsButton", "saveFileButton",
       "runFeedback",
       "formatButton", "copyCodeButton", "downloadButton", "fileInput",
       "loadFileButton", "shareButton", "decreaseFontButton", "increaseFontButton",
@@ -212,7 +212,9 @@ doubled >> Display.`;
               },
             },
             { token: "comment", regex: "\\/\\/.*$" },
-            { token: "string", regex: '"(?:\\\\.|[^"\\\\])*"|\\\'(?:\\\\.|[^\\\'\\\\])*\\\'|`[^`\\n]*`' },
+            // "…" は補間あり：中の {式} はコードとして色分けする（下の qqstring と interpolation の状態）
+            { token: "string", regex: '"', next: "qqstring" },
+            { token: "string", regex: '\\\'(?:\\\\.|[^\\\'\\\\])*\\\'|`[^`\\n]*`' },
             {
               token: ["keyword.operator", "text", "variable.assignment.final"],
               regex: "(>\\??>)(\\s*)(\\(\\s*[a-z_][a-zA-Z0-9_]*\\s*(?:,\\s*[a-z_][a-zA-Z0-9_]*\\s*)+\\))(?=\\s*\\.\\s*(?://.*)?$)",
@@ -233,11 +235,31 @@ doubled >> Display.`;
               },
             },
             { token: "variable.language", regex: "@" },
+            // 式の途中で使う変数（最終代入先と同じ系統の色を薄く）
+            { token: "variable.other", regex: "\\b[a-z_][A-Za-z0-9_]*\\b" },
             { token: "constant.numeric", regex: "\\b\\d+(?:\\.\\d+)?\\b" },
             { token: "keyword.operator", regex: ">[?!]?>|::|==|!=|>=|<=|[+\\-*\\/%^><]" },
             { token: "punctuation.operator", regex: "[.():,\\[\\]{}]" },
           ],
         };
+        this.$rules.qqstring = [
+          { token: "constant.language.escape", regex: "\\\\." },
+          { token: "string", regex: "\\{\\{|\\}\\}" },
+          { token: "string.interpolation", regex: "\\{", next: "interpolation" },
+          { token: "string", regex: '"', next: "start" },
+          { token: "string", regex: '[^"\\\\{}]+' },
+          { token: "string", regex: "$", next: "start" },
+          { defaultToken: "string" },
+        ];
+        // {式} の中：コードと同じ規則（コメント・"…"・最終代入先は除く）。`}` で文字列へ戻る
+        this.$rules.interpolation = [
+          { token: "string.interpolation", regex: "\\}", next: "qqstring" },
+          { token: "string", regex: '"(?:\\\\.|[^"\\\\])*"' },
+          { token: "string", regex: '\\\'(?:\\\\.|[^\\\'\\\\])*\\\'|`[^`\\n]*`' },
+          { token: "keyword.operator", regex: ":(?=\\s*\\d+\\s*\\})" },
+          ...this.$rules.start.filter((rule) => !rule.next && !String(rule.token).includes("comment") && !String(rule.token).includes("string") && !String(rule.token).includes("assignment")),
+          { token: "text", regex: "$", next: "start" },
+        ];
         for (let indent = 0; indent <= 80; indent += 1) {
           this.$rules[`blockComment${indent}`] = [
             { token: "comment", regex: `^(?:[ \\t]{${indent + 1}}.*|[ \\t]*)$`, next: `blockComment${indent}` },
@@ -700,11 +722,67 @@ doubled >> Display.`;
 
   let quietChange = false;
 
-  function setDirty(on) {
-    const tab = [...elements.editorTabs.querySelectorAll("[data-tab]")].find((el) => el.dataset.tab === activeFile);
+  // 保存していない変更があるファイル → 最後に保存したときの中身。
+  // 自動では保存しない。Ctrl+S（保存ボタン）で保存するまで、ブラウザーに残るのは保存した中身だけ。
+  const unsaved = new Map();
+
+  function markTabDirty(path, on) {
+    const tab = [...elements.editorTabs.querySelectorAll("[data-tab]")].find((el) => el.dataset.tab === path);
     tab?.classList.toggle("dirty", on);
     const close = tab?.querySelector(".etab-close");
-    if (close) close.dataset.tip = on ? L("保存していない変更があります（すぐに自動で保存します）", "Unsaved changes (saved automatically in a moment)") : L("閉じる", "Close");
+    if (close) close.dataset.tip = on ? L("保存していない変更があります（Ctrl+S で保存）", "Unsaved changes (Ctrl+S to save)") : L("閉じる", "Close");
+  }
+
+  function setDirty(on) {
+    markTabDirty(activeFile, on);
+    if (elements.saveFileButton) elements.saveFileButton.disabled = !on;
+    elements.saveStatus.textContent = on ? L("未保存", "Unsaved") : L("保存済み", "Saved");
+  }
+
+  // 今のエディターの中身が、最後に保存した中身と違うかどうかで、未保存の印を付けたり外したりする
+  function trackUnsaved() {
+    if (!editorOwnsFile() || files[activeFile] === undefined) return;
+    const saved = unsaved.has(activeFile) ? unsaved.get(activeFile) : files[activeFile];
+    const now = getSource();
+    if (now === saved) unsaved.delete(activeFile);
+    else if (!unsaved.has(activeFile)) unsaved.set(activeFile, saved ?? "");
+    setDirty(unsaved.has(activeFile));
+  }
+
+  // path を保存する（今のファイルならエディターの中身を）。印を外して、ブラウザーへ書く
+  function saveFiles(paths) {
+    if (editorOwnsFile()) files[activeFile] = getSource();
+    paths.forEach((path) => unsaved.delete(path));
+    const ok = persistFiles();
+    paths.forEach((path) => markTabDirty(path, false));
+    setDirty(unsaved.has(activeFile));
+    return ok;
+  }
+
+  // 閉じる前に、保存していないファイルがあれば「保存する／保存しない／キャンセル」を聞く
+  async function confirmUnsaved(paths) {
+    if (editorOwnsFile() && files[activeFile] !== undefined) trackUnsaved();
+    const dirty = paths.filter((path) => unsaved.has(path));
+    if (!dirty.length) return true;
+    const message = dirty.length === 1
+      ? L(`「${baseOf(dirty[0])}」の変更を保存しますか？`, `Save changes to "${baseOf(dirty[0])}"?`)
+      : L(`${dirty.length} 個のファイルの変更を保存しますか？`, `Save changes to ${dirty.length} files?`);
+    const detail = L("保存しないと、変更は失われます", "Your changes will be lost if you don't save them");
+    const choice = window.PopShell?.choose
+      ? await window.PopShell.choose({ message, detail, choices: [
+        { value: "cancel", label: L("キャンセル", "Cancel") },
+        { value: "discard", label: L("保存しない", "Don't Save") },
+        { value: "save", label: L("保存する", "Save"), primary: true },
+      ] })
+      : (window.confirm(message) ? "save" : "discard");
+    if (choice === "save") { saveFiles(dirty); return true; }
+    if (choice === "discard") {
+      dirty.forEach((path) => { files[path] = unsaved.get(path); unsaved.delete(path); });
+      if (dirty.includes(activeFile) && editorOwnsFile()) setSource(files[activeFile], { markChanged: false, focus: false });
+      persistFiles();
+      return true;
+    }
+    return false;
   }
 
   let userFunctionTimer = 0;
@@ -713,16 +791,7 @@ doubled >> Display.`;
     updateEditorStatus();
     clearTimeout(userFunctionTimer);
     userFunctionTimer = setTimeout(refreshUserFunctionNames, 250);
-    clearTimeout(saveTimer);
-    if (!quietChange) {
-      elements.saveStatus.textContent = L("保存中…", "Saving…");
-      setDirty(true);
-    }
-    saveTimer = setTimeout(() => {
-      persistFiles();
-      setDirty(false);
-      elements.saveStatus.textContent = L("自動保存済み", "Auto-saved");
-    }, quietChange ? 350 : 1200);
+    trackUnsaved();
     scheduleAnalysis();
   }
 
@@ -3372,7 +3441,9 @@ doubled >> Display.`;
   function persistFiles() {
     if (editorOwnsFile() && (editor || elements.editorFallback)) files[activeFile] = getSource();
     try {
-      localStorage.setItem(FS_KEY, JSON.stringify({ files, folders, openTabs, expanded, selected, active: activeFile }));
+      const stored = { ...files };
+      unsaved.forEach((saved, path) => { if (stored[path] !== undefined) stored[path] = saved; });
+      localStorage.setItem(FS_KEY, JSON.stringify({ files: stored, folders, openTabs, expanded, selected, active: activeFile }));
       return true;
     } catch {
       showToast(L("ブラウザーの保存容量がいっぱいで、保存できませんでした", "Could not save: the browser storage is full"));
@@ -3616,7 +3687,7 @@ doubled >> Display.`;
     elements.editorTabs.innerHTML = openTabs.map((path) => {
       const on = path === activeFile;
       const hint = counts[baseOf(path)] > 1 && parentOf(path) ? `<small>${escapeHtml(parentOf(path))}</small>` : "";
-      return `<div class="etab${on ? " active" : ""}" role="tab" aria-selected="${on}" draggable="true" title="${escapeHtml(path)}" data-tab="${escapeHtml(path)}"><span class="etab-name">${escapeHtml(baseOf(path))}</span>${hint}<button type="button" class="etab-close" data-close="${escapeHtml(path)}" aria-label="${escapeHtml(L(`${baseOf(path)} を閉じる`, `Close ${baseOf(path)}`))}">${PopIcons.icon("close")}</button></div>`;
+      return `<div class="etab${on ? " active" : ""}${unsaved.has(path) ? " dirty" : ""}" role="tab" aria-selected="${on}" draggable="true" title="${escapeHtml(path)}" data-tab="${escapeHtml(path)}"><span class="etab-name">${escapeHtml(baseOf(path))}</span>${hint}<button type="button" class="etab-close" data-close="${escapeHtml(path)}" aria-label="${escapeHtml(L(`${baseOf(path)} を閉じる`, `Close ${baseOf(path)}`))}">${PopIcons.icon("close")}</button></div>`;
     }).join("");
     renderBreadcrumbs();
     elements.editorTabs.querySelector(".etab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -3860,9 +3931,10 @@ doubled >> Display.`;
     renderExplorer();
   }
 
-  function closeTab(path) {
+  async function closeTab(path) {
     const index = openTabs.indexOf(path);
     if (index < 0) return;
+    if (!(await confirmUnsaved([path]))) return;
     if (path === activeFile && editorOwnsFile()) files[activeFile] = getSource();
     openTabs.splice(index, 1);
     if (path === activeFile) {
@@ -3877,7 +3949,8 @@ doubled >> Display.`;
     renderExplorer();
   }
 
-  function closeTabs(keep) {
+  async function closeTabs(keep) {
+    if (!(await confirmUnsaved(openTabs.filter((path) => !keep(path))))) return;
     const keepList = openTabs.filter(keep);
     if (!keepList.length) {
       closeTab(activeFile);
@@ -3952,6 +4025,7 @@ doubled >> Display.`;
       delete files[from];
     }
     openTabs = openTabs.map(remap);
+    [...unsaved.keys()].forEach((path) => { const to = remap(path); if (to !== path) { unsaved.set(to, unsaved.get(path)); unsaved.delete(path); } });
     activeFile = remap(activeFile);
     if (activeFile !== SPEC_FILE && (fileMode(activeFile) !== "text") !== viewerActive) showFile(activeFile);
     selected = next;
@@ -3995,7 +4069,7 @@ doubled >> Display.`;
     if (!ok) return;
     if (editorOwnsFile()) files[activeFile] = getSource();
     const doomed = (p) => p === path || p.startsWith(`${path}/`);
-    Object.keys(files).filter(doomed).forEach((p) => delete files[p]);
+    Object.keys(files).filter(doomed).forEach((p) => { delete files[p]; unsaved.delete(p); });
     folders = folders.filter((p) => !doomed(p));
     expanded = expanded.filter((p) => !doomed(p));
     openTabs = openTabs.filter((p) => !doomed(p));
@@ -4379,6 +4453,11 @@ doubled >> Display.`;
     elements.runButton.addEventListener("click", startRun);
     elements.stopButton.addEventListener("click", stopRun);
     elements.closeAllTabsButton?.addEventListener("click", () => closeTabs(() => false));
+    elements.saveFileButton?.addEventListener("click", () => window.PopPlayground.save());
+    window.addEventListener("beforeunload", (event) => {
+      if (editorOwnsFile() && files[activeFile] !== undefined) trackUnsaved();
+      if (unsaved.size) { event.preventDefault(); event.returnValue = ""; }
+    });
     elements.formatButton.addEventListener("click", formatSource);
     elements.copyCodeButton.addEventListener("click", () =>
       copyText(getSource(), L("コードをコピーしました", "Code copied")));
@@ -4574,7 +4653,7 @@ doubled >> Display.`;
     goToLine: goToSourceLine,
     examples: () => examples,
     openSample,
-    save: () => { clearTimeout(saveTimer); persistFiles(); setDirty(false); elements.saveStatus.textContent = L("保存しました", "Saved"); showToast(L(`${baseOf(activeFile)} を保存しました`, `Saved ${baseOf(activeFile)}`)); },
+    save: () => { clearTimeout(saveTimer); if (saveFiles([activeFile])) showToast(L(`${baseOf(activeFile)} を保存しました`, `Saved ${baseOf(activeFile)}`)); },
     downloadSource,
     toast: showToast,
     secrets: {
