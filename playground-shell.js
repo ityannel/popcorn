@@ -227,7 +227,6 @@
     { id: "view.secrets", label: L("秘密の値（API キー）を管理", "Manage Secrets (API Keys)"), group: L("設定", "Settings"), run: () => openSettings({ focusSecrets: true }) },
     { id: "run.run", label: L("実行", "Run"), group: L("実行", "Run"), key: `${mod}Enter`, run: () => app.run() },
     { id: "run.stop", label: L("停止", "Stop"), group: L("実行", "Run"), key: "Esc", run: () => app.stop() },
-    { id: "run.terminal", label: L("ターミナルを表示", "Show Terminal"), group: L("実行", "Run"), key: isMac ? "⇧⌘`" : "Ctrl+Shift+`", run: () => app.openTerminal() },
     { id: "run.output", label: L("出力を表示", "Show Output"), group: L("実行", "Run"), run: () => app.showPanel("output") },
     { id: "run.problems", label: L("問題を表示", "Show Problems"), group: L("実行", "Run"), key: isMac ? "⇧⌘M" : "Ctrl+Shift+M", run: () => app.showPanel("diagnostics") },
     { id: "help.spec", label: L("仕様書を開く", "Open Specification (Japanese)"), group: L("ヘルプ", "Help"), run: () => app.openFile(app.specFile) },

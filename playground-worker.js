@@ -247,9 +247,10 @@ json.dumps(__payload, ensure_ascii=False, default=str)
   self.postMessage({ type: "command-result", ...JSON.parse(maskSecrets(payload)) });
 }
 
-async function runReplLine(line, files, secrets) {
+async function runReplLine(line, files, secrets, cancel = false) {
   const runtime = await boot();
   prepareTerminalRun(runtime, secrets);
+  runtime.globals.set("__popcorn_cancel", Boolean(cancel));
   runtime.globals.set("__popcorn_line", line);
   runtime.globals.set("__popcorn_files", JSON.stringify(files ?? {}));
   const payload = await runtime.runPythonAsync(`
@@ -261,7 +262,7 @@ if "__popcorn_repl" not in globals():
     __popcorn_repl = PlaygroundRepl()
 __pop_builtins.BROWSER_ENV = json.loads(__popcorn_secrets)
 try:
-    __payload = await __popcorn_repl.feed_line(__popcorn_line, json.loads(__popcorn_files))
+    __payload = await __popcorn_repl.feed_line(__popcorn_line, json.loads(__popcorn_files), cancel=__popcorn_cancel)
 finally:
     __pop_builtins.BROWSER_ENV = {}
 if __payload.get("quit"):
@@ -405,7 +406,7 @@ self.addEventListener("message", (event) => {
     const secrets = message.secrets && typeof message.secrets === "object" ? message.secrets : {};
     const task = message.type === "command"
       ? runCommand(Array.isArray(message.argv) ? message.argv.map(String) : [], files, secrets)
-      : runReplLine(String(message.line ?? ""), files, secrets);
+      : runReplLine(String(message.line ?? ""), files, secrets, message.cancel === true);
     task.catch((error) => {
       self.postMessage({
         type: message.type === "command" ? "command-result" : "repl-result",

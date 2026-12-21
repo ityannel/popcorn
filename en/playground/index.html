@@ -359,7 +359,6 @@
           <button id="diagnosticsTab" class="result-tab" data-result-tab="diagnostics" role="tab" aria-selected="false" aria-controls="diagnosticsPanel" tabindex="-1">
             Problems <span id="diagnosticCount" class="count">0</span>
           </button>
-          <button id="terminalTab" class="result-tab" data-result-tab="terminal" role="tab" aria-selected="false" aria-controls="terminalPanel" tabindex="-1">Terminal</button>
           <button id="astTab" hidden class="result-tab detail-tab" data-result-tab="ast" role="tab" aria-selected="false" aria-controls="astPanel" tabindex="-1">Syntax tree</button>
         </div>
         <div class="panel-actions">
@@ -369,21 +368,15 @@
         </div>
       </div>
       <div id="resultBody" class="result-body">
-        <pre id="outputPanel" class="result-panel" role="tabpanel" aria-labelledby="outputTab" tabindex="0"><span class="muted">Your program's output appears here.</span></pre>
         <div id="diagnosticsPanel" class="result-panel diagnostics-panel" role="tabpanel" aria-labelledby="diagnosticsTab" tabindex="0" hidden>No syntax problems.</div>
-        <div id="terminalPanel" class="result-panel terminal-panel" role="tabpanel" aria-labelledby="terminalTab" hidden>
+        <div id="outputPanel" class="result-panel terminal-panel" role="tabpanel" aria-labelledby="outputTab" tabindex="-1">
           <pre id="terminalLog" class="terminal-log" aria-live="polite"></pre>
           <form id="commandForm" class="command-line">
             <label id="commandPrompt" for="commandInput">$</label>
-            <input id="commandInput" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="Command" placeholder="popcorn main.pop args…">
+            <input id="commandInput" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="Command" placeholder="popcorn file args…">
           </form>
         </div>
         <pre id="astPanel" class="result-panel" role="tabpanel" aria-labelledby="astTab" tabindex="0" hidden>The syntax tree appears after a run.</pre>
-        <form id="terminalInputForm" class="terminal-input" hidden>
-          <label id="terminalPrompt" for="terminalInput">Input</label>
-          <input id="terminalInput" autocomplete="off" spellcheck="false">
-          <button type="submit" aria-label="Send the input" title="Press Enter to send">↵</button>
-        </form>
       </div>
     </section>
   </main>

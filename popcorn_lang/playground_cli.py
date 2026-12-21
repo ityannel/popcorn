@@ -90,9 +90,13 @@ async def run_command(argv: list[str], files: dict[str, str]) -> dict:
 class PlaygroundRepl(ReplSession):
     """Playground の REPL。1 行ずつ受け取り、書き終わった文を実行する。"""
 
-    async def feed_line(self, line: str, files: dict[str, str]) -> dict:
-        if not self.buffer and line.strip() in {":quit", "exit"}:
+    async def feed_line(self, line: str, files: dict[str, str], *, cancel: bool = False) -> dict:
+        if line.strip() in {":quit", "exit"}:  # 書きかけの文があっても終われる
+            self.buffer.clear()
             return {"quit": True}
+        if cancel:  # Ctrl+C：書きかけの文を捨てる
+            self.buffer.clear()
+            return {"prompt": self.prompt}
         source = self.feed(line)
         if source is not None:
             await self.run(source, files=files)

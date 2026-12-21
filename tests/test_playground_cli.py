@@ -84,3 +84,20 @@ def test_repl_keeps_variables_and_waits_for_blocks(capsys):
     assert capsys.readouterr().out.splitlines() == ["3", "6"]
     assert replies[2] == {"prompt": "   "}
     assert replies[-1] == {"quit": True}
+
+
+def test_repl_can_quit_or_cancel_in_the_middle_of_a_statement(capsys):
+    async def session():
+        repl = PlaygroundRepl()
+        first = await repl.feed_line("mkdir", FILES)
+        cancelled = await repl.feed_line("", FILES, cancel=True)
+        await repl.feed_line("1 >> Display.", FILES)
+        await repl.feed_line("half", FILES)
+        quit = await repl.feed_line(":quit", FILES)
+        return first, cancelled, quit, repl.buffer
+
+    first, cancelled, quit, buffer = asyncio.run(session())
+    assert first == {"prompt": "   "}
+    assert cancelled == {"prompt": ">> "}
+    assert quit == {"quit": True} and buffer == []
+    assert capsys.readouterr().out.splitlines() == ["1"]
