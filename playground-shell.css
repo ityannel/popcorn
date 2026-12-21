@@ -64,7 +64,7 @@ html[data-theme="popcorn"] {
   --tk-const: #7c5cff;
   --tk-comment: #8a91ad;
   --tk-var: #13204a;
-  --tk-assign: #7c5cff;
+  --tk-assign: #8b3fd9;
   --tk-punct: #5d6789;
   --bg: #fff6e3;
   --panel: #fff6e3;
@@ -962,6 +962,10 @@ html[data-theme] #editor .ace_constant.ace_language,
 html[data-theme] #editor .ace_variable.ace_language { color: var(--tk-const) !important; }
 html[data-theme] #editor .ace_comment { color: var(--tk-comment) !important; font-style: normal; }
 html[data-theme] #editor .ace_punctuation { color: var(--tk-punct) !important; }
+/* 式の途中で使う変数は，最終代入先と同じ系統の色（少しだけ地の色を混ぜる）。関数の色とは別の色にする */
+html[data-theme] #editor .ace_variable.ace_other { color: color-mix(in srgb, var(--tk-assign) 80%, var(--tk-var)) !important; }
+/* 文字列の中の {式} の波括弧 */
+html[data-theme] #editor .ace_string.ace_interpolation { color: var(--tk-op) !important; }
 html[data-theme] #editor .ace_variable.ace_assignment.ace_final { color: var(--tk-assign) !important; font-style: normal !important; font-weight: 700 !important; }
 html[data-theme] #editor .ace_print-margin { display: none; }
 html[data-theme] #editor .ace_indent-guide { background: none; box-shadow: inset 1px 0 0 var(--soft-border); }

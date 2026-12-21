@@ -210,7 +210,9 @@ doubled >> Display.`;
               },
             },
             { token: "comment", regex: "\\/\\/.*$" },
-            { token: "string", regex: '"(?:\\\\.|[^"\\\\])*"|\\\'(?:\\\\.|[^\\\'\\\\])*\\\'|`[^`\\n]*`' },
+            // "…" は補間あり：中の {式} はコードとして色分けする（下の qqstring と interpolation の状態）
+            { token: "string", regex: '"', next: "qqstring" },
+            { token: "string", regex: '\\\'(?:\\\\.|[^\\\'\\\\])*\\\'|`[^`\\n]*`' },
             {
               token: ["keyword.operator", "text", "variable.assignment.final"],
               regex: "(>\\??>)(\\s*)(\\(\\s*[a-z_][a-zA-Z0-9_]*\\s*(?:,\\s*[a-z_][a-zA-Z0-9_]*\\s*)+\\))(?=\\s*\\.\\s*(?://.*)?$)",
@@ -231,11 +233,31 @@ doubled >> Display.`;
               },
             },
             { token: "variable.language", regex: "@" },
+            // 式の途中で使う変数（最終代入先と同じ系統の色を薄く）
+            { token: "variable.other", regex: "\\b[a-z_][A-Za-z0-9_]*\\b" },
             { token: "constant.numeric", regex: "\\b\\d+(?:\\.\\d+)?\\b" },
             { token: "keyword.operator", regex: ">[?!]?>|::|==|!=|>=|<=|[+\\-*\\/%^><]" },
             { token: "punctuation.operator", regex: "[.():,\\[\\]{}]" },
           ],
         };
+        this.$rules.qqstring = [
+          { token: "constant.language.escape", regex: "\\\\." },
+          { token: "string", regex: "\\{\\{|\\}\\}" },
+          { token: "string.interpolation", regex: "\\{", next: "interpolation" },
+          { token: "string", regex: '"', next: "start" },
+          { token: "string", regex: '[^"\\\\{}]+' },
+          { token: "string", regex: "$", next: "start" },
+          { defaultToken: "string" },
+        ];
+        // {式} の中：コードと同じ規則（コメント・"…"・最終代入先は除く）。`}` で文字列へ戻る
+        this.$rules.interpolation = [
+          { token: "string.interpolation", regex: "\\}", next: "qqstring" },
+          { token: "string", regex: '"(?:\\\\.|[^"\\\\])*"' },
+          { token: "string", regex: '\\\'(?:\\\\.|[^\\\'\\\\])*\\\'|`[^`\\n]*`' },
+          { token: "keyword.operator", regex: ":(?=\\s*\\d+\\s*\\})" },
+          ...this.$rules.start.filter((rule) => !rule.next && !String(rule.token).includes("comment") && !String(rule.token).includes("string") && !String(rule.token).includes("assignment")),
+          { token: "text", regex: "$", next: "start" },
+        ];
         for (let indent = 0; indent <= 80; indent += 1) {
           this.$rules[`blockComment${indent}`] = [
             { token: "comment", regex: `^(?:[ \\t]{${indent + 1}}.*|[ \\t]*)$`, next: `blockComment${indent}` },
