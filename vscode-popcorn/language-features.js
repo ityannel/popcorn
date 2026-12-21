@@ -7,8 +7,8 @@ const { forEachBrace, leadingCloseCount } = require("./layout-view");
 
 const IDENTIFIER = /\b[a-z_][a-zA-Z0-9_]*\b/g;
 const PIPELINE_OPERATOR = />[?!]?>/g;
-const STREAM_BLOCK = /(?:>>\s*(Map|Filter|Count|Any|All|Reduce|Loop|Sort|SortDesc|Group|Fork|Update|Check|Try)|(Catch))\b/;
-const STREAM_ALIAS_PATTERN = /(?:>>\s*(?:Map|Filter|Count|Any|All|Reduce(?:\s*\([^)]*\))?|Loop|Sort|SortDesc|Group|Fork|Update|Check|Try)|Catch)\s+as\s+(?:([a-z_][a-zA-Z0-9_]*)|\(\s*([^)]+)\))/g;
+const STREAM_BLOCK = /(?:>>\s*(Map|Filter|Count|Any|All|Reduce|Loop|Sort|SortDesc|Group|Fork|Update|Check|Try)|(Catch)|^\s*(Check)(?=\s*(?::|as\b)))\b/;
+const STREAM_ALIAS_PATTERN = /(?:>>\s*(?:Map|Filter|Count|Any|All|Reduce(?:\s*\([^)]*\))?|Loop|Sort|SortDesc|Group|Fork|Update|Check|Try)|Catch|^\s*Check)\s+as\s+(?:([a-z_][a-zA-Z0-9_]*)|\(\s*([^)]+)\))/g;
 const RESERVED_WORDS = new Set([
     "and", "as", "else", "false", "in", "not", "null", "or", "pop", "true", "when"
 ]);
@@ -399,7 +399,7 @@ function describeBlockHeader(code) {
 
     const streamMatch = STREAM_BLOCK.exec(code);
     if (streamMatch) {
-        const name = streamMatch[1] || streamMatch[2];
+        const name = streamMatch[1] || streamMatch[2] || streamMatch[3];
         const kind = ["Check", "Loop", "Try", "Catch"].includes(name) ? "control" : "stream";
         return { kind, name };
     }

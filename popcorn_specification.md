@@ -474,7 +474,8 @@ Break when i >= n.                       // @ >> Break when …
 ```
 
 * ブロックの中や関数の中では、`@` は、そのブロックや関数が受け取った入力値です。プログラムの最初の `@` は `null` です。
-* `Map`、`Filter`、`Count`、`Any`、`All`、`Reduce`、`Sort`、`SortDesc`、`Group`、`Fork`、`Update`、`Check`、`Loop`、`Try`、`Catch` のように、ブロックが必要な処理は、この書き方では使えません。`>>` の右側に、ブロックつきで書きます（書くと「`>>` の右側で呼び出してください」というエラーです）。
+* `Map`、`Filter`、`Count`、`Any`、`All`、`Reduce`、`Sort`、`SortDesc`、`Group`、`Fork`、`Update`、`Loop`、`Try`、`Catch` のように、ブロックが必要な処理は、この書き方では使えません。`>>` の右側に、ブロックつきで書きます（書くと「`>>` の右側で呼び出してください」というエラーです）。
+* `Check` だけは、文やパイプラインの先頭に `Check:`（`Check as 名前:`）と書けます。`@ >> Check:` と同じ意味です。条件が外の名前だけを使うときに、流す値を書かずに済みます（10章）。式の途中（`1 + Check: …`）には書けません。
 * 入力が必要な処理の、値の書き忘れ（たとえば `Display.`）は、構文エラーにならず、`@` を入力にして実行されます。プログラムの最初で `Display.` と書くと、`null` を表示します。入力が必要な処理は、`>>` で入力を見せて書くことをおすすめします（付録 A）。
 
 ### 条件付き実行（後置 `when`）
@@ -529,7 +530,8 @@ Statement          = Pipeline [ "when" Expression ] "." | BlockTerminatedPipelin
 BlockTailStatement = Pipeline [ "when" Expression ] [ "." ] | BlockTerminatedPipeline .
 Block              = { Statement } [ BlockTailStatement ] .
 
-Pipeline           = Expression { ( ">>" | ">?>" ) PipelineStage | ">!>" Expression } .
+Pipeline           = ( Expression | CheckBlock ) { ( ">>" | ">?>" ) PipelineStage | ">!>" Expression } .
+                     (* 先頭の CheckBlock は "@" ">>" CheckBlock と同じ *)
 PipelineStage      = ProcessCall | Binding | StreamBlock .
 ProcessCall        = ProcessName [ "(" ArgumentList ")" ] .
 ArgumentList       = Pipeline { "," Pipeline } [ "," ] .
@@ -604,7 +606,7 @@ InlineProcessCall  = ProcessName [ "(" ArgumentList ")" ] .   (* "@ >> " を省�
 * `FunctionDefinition` と `UseStatement` は `TopLevelStatement` にだけ入っているため、ブロックや関数の中には書けません。`UseStatement` の `StringLiteral` は、`{…}` の補間を含まない文字列です（13章「ほかのファイルの関数を使う（`Use`）」）。
 * ブロックで終わる文の末尾（`Map: ...` や `pop 関数名: ...` など）と、ブロック内の最後に書かれた文（1文だけの場合を含む）では、文末の `.` を省略できます。
 * `BlockTerminatedPipeline` の `}` のすぐあとに `>>` が続くときは、外側のパイプラインがそのまま続き、最後が `StreamBlock` でなければ `.` で閉じます。
-* `InlineProcessCall` は、`@ >> ProcessName`（補助引数があれば `@ >> ProcessName(…)`）と同じ意味です。`Map`、`Filter`、`Count`、`Any`、`All`、`Reduce`、`Sort`、`SortDesc`、`Group`、`Fork`、`Update`、`Check`、`Loop`、`Try`、`Catch` のようにブロックが必要な処理は、この形では書けません。
+* `InlineProcessCall` は、`@ >> ProcessName`（補助引数があれば `@ >> ProcessName(…)`）と同じ意味です。`Map`、`Filter`、`Count`、`Any`、`All`、`Reduce`、`Sort`、`SortDesc`、`Group`、`Fork`、`Update`、`Check`、`Loop`、`Try`、`Catch` のようにブロックが必要な処理は、この形では書けません。ただし `Pipeline` の先頭には `CheckBlock` を書けます（`Check:` で始まる文）。
 * `>!>` の右は、いつも `Expression` です。名前を書いても束縛にはならず、その名前の値を読みます。`UpdateStatement` の `>>`、`UseStatement` の `>>`、`FunctionDefinition` の `>>` には、`>?>` や `>!>` は書けません。
 * `PrimaryExpr` に `"(" Pipeline ")"` があるため、式の途中でも丸括弧で囲んでパイプラインを使えます（例: `([1, 2] >> Length) + 1`）。
 
@@ -1112,6 +1114,28 @@ x >> Check:
 ```
 
 `:` のあとの本体は、その行の終わりまでです（次の行の字下げが見出しより深ければ、そこまで続きます）。`when a: 1 else: 2` のように、次の分岐を同じ行に書くことはできません。分岐ごとに行を分けます。
+
+### 流す値なしで書く（先頭の `Check:`）
+
+条件が外の名前だけを使うときは、流す値を書かずに、文の先頭に `Check:` と書けます。`@ >> Check:` と同じ意味です（4章「処理名だけで書く」）。結果は、ふつうの `Check` と同じく次の段階へ流せます。
+
+```
+3 >> a.
+5 >> b.
+Check:
+    when a < b: "a のほうが小さい"
+    else: "b 以上"
+>> label.
+
+(n) >> pop Sign:
+    Check:
+        when n < 0: "negative"
+        when n == 0: "zero"
+        else: "positive"
+```
+
+* `@` は、そのときの `@` です（プログラムの最初なら `null`、関数の中なら関数の入力）。
+* 書けるのは文やパイプラインの先頭（丸括弧の中の先頭も含む）だけです。`1 + Check: …` のような式の途中には書けません。
 
 ## 11. `Loop` と `Break`
 

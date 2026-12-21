@@ -684,9 +684,18 @@ class Parser:
             raise ParseError("Unexpected end of input")
         line, col = curr.line, curr.column
 
-        nodes = [self.parse_expression()]
+        nodes = []
         ops = []
         op_positions = []
+        nxt = self.peek(1)
+        if curr.type == "VERB" and curr.value == "Check" and nxt is not None and nxt.type in ("COLON", "AS"):
+            # 文やパイプラインの先頭の `Check:` は `@ >> Check:` と同じ（流す値がなくても書ける）
+            nodes.append(ImplicitVariableNode(line, col, "@"))
+            ops.append(">>")
+            op_positions.append((line, col))
+            nodes.append(self._parse_stream_block_or_call())
+        else:
+            nodes.append(self.parse_expression())
 
         while self.current() and self.current().type == "STREAM_OP":
             op_tok = self.current()
