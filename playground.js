@@ -70,6 +70,7 @@ doubled >> Display.`;
       "characterStatus", "outputPanel", "diagnosticsPanel", "astPanel",
       "diagnosticCount", "copyResultButton", "resultBody", "terminalInputForm",
       "terminalPrompt", "terminalInput", "runState", "runTime", "toast",
+      "terminalTab", "terminalPanel", "terminalLog", "commandForm", "commandPrompt", "commandInput",
     ].map((id) => [id, document.getElementById(id)]),
   );
 
@@ -86,6 +87,10 @@ doubled >> Display.`;
   let latestAnalysis = 0;
   let currentAst = null;
   let currentInputId = null;
+  // ターミナルから動かしているあいだは true（出力をターミナルに出す）
+  let terminalBusy = false;
+  // "shell"（popcorn コマンドを打つ）か "repl"（PopCorn の文を 1 つずつ打つ）
+  let terminalMode = "shell";
   let toastTimer = null;
   let examples = [];
   let galleryLoaded = false;
@@ -743,6 +748,11 @@ doubled >> Display.`;
 
   function createWorker() {
     runtimeReady = false;
+    if (terminalMode === "repl") {
+      // 実行環境を作り直すと，REPL で作った変数は消える
+      terminalWrite(L("REPL を終了しました。", "Left the REPL."), "term-note");
+      setTerminalMode("shell");
+    }
     elements.runButton.disabled = true;
     elements.checkLessonButton.disabled = true;
     setRuntimeStatus("loading", L("実行環境を準備しています", "Preparing the runtime"));
@@ -803,7 +813,20 @@ doubled >> Display.`;
       return;
     }
     if (message.type === "stream") {
-      appendOutput(message.text, message.channel === "stderr");
+      if (terminalBusy) terminalWrite(message.text, message.channel === "stderr" ? "term-error" : "");
+      else appendOutput(message.text, message.channel === "stderr");
+      return;
+    }
+    if (message.type === "input" && terminalBusy) {
+      // ターミナルから動かしているときは，Input もコマンドの行で受け取る
+      currentInputId = message.id;
+      setCommandPrompt(message.prompt || "入力", { input: true });
+      setRunFeedback("waiting", "入力待ち");
+      focusCommandInput();
+      return;
+    }
+    if (message.type === "command-result" || message.type === "repl-result") {
+      handleCommandResult(message);
       return;
     }
     if (message.type === "input") {
@@ -1106,7 +1129,8 @@ doubled >> Display.`;
     elements.terminalInputForm.hidden = true;
     elements.resultBody.classList.remove("input-active");
     currentInputId = null;
-    appendOutput(L("実行を停止しました。", "Stopped."), true);
+    if (terminalBusy) terminalWrite(L("^C 実行を停止しました。", "^C Stopped."), "term-error");
+    else appendOutput(L("実行を停止しました。", "Stopped."), true);
     elements.runState.textContent = L("停止", "Stopped");
     elements.runTime.textContent = "— ms";
     setRunFeedback("stopped", L("停止しました", "Stopped"), 1800);
@@ -1116,6 +1140,7 @@ doubled >> Display.`;
   }
 
   function finishRun() {
+    if (terminalBusy) finishCommand();
     running = false;
     document.body.classList.remove("is-running");
     elements.stopButton.disabled = true;
@@ -1125,6 +1150,361 @@ doubled >> Display.`;
     elements.terminalInputForm.hidden = true;
     currentInputId = null;
     if (sourceChanged) scheduleAnalysis();
+  }
+
+  // ---- ターミナル（コマンドライン）----------------------------------------
+  // CLI の popcorn コマンドと同じ使い方で，Playground のファイルを動かす。
+  // popcorn に続く引数は Python 側（popcorn_lang/playground_cli.py）が CLI と同じ argparse で読む。
+  const HISTORY_KEY = "popcorn.playground.history.v1";
+  const POPCORN_OPTIONS = ["test", "--ast", "--migrate", "--version", "--help"];
+  let commandHistory = [];
+  try {
+    commandHistory = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]")
+      .filter((item) => typeof item === "string").slice(-100);
+  } catch {}
+  let historyIndex = commandHistory.length;
+  let historyDraft = "";
+  let replPrompt = ">>";
+
+  function scrollTerminal() {
+    elements.terminalPanel.scrollTop = elements.terminalPanel.scrollHeight;
+  }
+
+  function terminalWrite(text, className = "") {
+    const span = document.createElement("span");
+    if (className) span.className = className;
+    span.textContent = String(text ?? "").replace(/\n$/, "");
+    elements.terminalLog.append(span);
+    while (elements.terminalLog.childNodes.length > 3000) elements.terminalLog.firstChild.remove();
+    scrollTerminal();
+  }
+
+  function shellQuote(word) {
+    return /^[\w./@:+-]+$/.test(word) ? word : `"${word.replace(/(["\\])/g, "\\$1")}"`;
+  }
+
+  function runnableFile() {
+    return files[activeFile] !== undefined && fileMode(activeFile) === "text" && /\.pop(corn)?$/i.test(activeFile)
+      ? activeFile
+      : Object.keys(files).find((path) => /\.pop(corn)?$/i.test(path)) || "main.pop";
+  }
+
+  function textWidth(text) {
+    return [...text].reduce((total, char) => total + (char.codePointAt(0) > 0xff ? 2 : 1), 0);
+  }
+
+  function terminalUsage() {
+    const file = shellQuote(runnableFile());
+    const rows = [
+      [`popcorn ${file} a b`, L(`${file} を実行する（Args は ["a", "b"]）`, `run ${file} (Args is ["a", "b"])`)],
+      [L("popcorn test [フォルダー]", "popcorn test [folder]"), L("名前が Test で始まる関数をテストとして実行する", "run functions named Test… as tests")],
+      [`popcorn --ast ${file}`, L("構文木を JSON で表示する", "print the syntax tree as JSON")],
+      [`popcorn --migrate ${file}`, L("古い { } ブロックを : と字下げに書きかえる", "rewrite old { } blocks to : and indentation")],
+      ["popcorn --version", L("版を表示する", "print the version")],
+      ["popcorn", L("REPL を始める（:quit で終わる）", "start the REPL (:quit to leave)")],
+      [L("ls [フォルダー]", "ls [folder]"), L("ファイルの一覧", "list files")],
+      [L("cat ファイル", "cat file"), L("ファイルの中身を表示する", "print a file")],
+      ["clear", L("画面を消す（Ctrl+L）", "clear the screen (Ctrl+L)")],
+      ["help", L("この一覧", "this list")],
+    ];
+    const width = Math.max(...rows.map(([command]) => textWidth(command)));
+    return rows.map(([command, text]) => `  ${command}${" ".repeat(width - textWidth(command) + 2)}${text}`).join("\n");
+  }
+
+  function terminalWelcome() {
+    terminalWrite(L("PopCorn のターミナルだ。CLI の popcorn コマンドと同じように打って実行できる", "PopCorn terminal. Type commands just like the popcorn CLI."), "term-note");
+    terminalWrite(terminalUsage(), "term-note");
+    terminalWrite(L("↑↓ で履歴，Tab でファイル名の補完，Ctrl+C で停止", "↑↓ history, Tab completes file names, Ctrl+C stops"), "term-note");
+  }
+
+  function setCommandPrompt(label, { input = false } = {}) {
+    elements.commandPrompt.textContent = label;
+    elements.commandForm.classList.toggle("is-input", input);
+    elements.commandInput.placeholder = input
+      ? L("入力して Enter", "Type and press Enter")
+      : terminalMode === "repl"
+        ? L("PopCorn の文（:quit で終わる）", "PopCorn statement (:quit to leave)")
+        : `popcorn ${shellQuote(runnableFile())} ${L("引数…", "args…")}`;
+  }
+
+  function setTerminalMode(mode) {
+    terminalMode = mode;
+    replPrompt = ">>";
+    setCommandPrompt(mode === "repl" ? replPrompt : "$");
+  }
+
+  function focusCommandInput() {
+    if (currentResultTab !== "terminal") return;
+    requestAnimationFrame(() => elements.commandInput.focus({ preventScroll: true }));
+  }
+
+  function openTerminal() {
+    setResultCollapsed(false);
+    selectResultTab("terminal");
+    if (compactViewport.matches) openMobileResultDrawer({ expanded: true });
+    else setMobilePane("result");
+    if (!terminalBusy) setCommandPrompt(terminalMode === "repl" ? replPrompt : "$");
+    focusCommandInput();
+  }
+
+  // シェルと同じように，空白で区切る。"…" と '…' の中の空白は区切らない。
+  function splitCommandLine(line) {
+    const words = [];
+    let word = "";
+    let started = false;
+    let quote = "";
+    for (let index = 0; index < line.length; index += 1) {
+      const char = line[index];
+      if (quote) {
+        if (char === quote) quote = "";
+        else if (char === "\\" && quote === '"' && /["\\]/.test(line[index + 1] ?? "")) word += line[++index];
+        else word += char;
+        continue;
+      }
+      if (char === '"' || char === "'") { quote = char; started = true; continue; }
+      if (char === "\\" && index + 1 < line.length) { word += line[++index]; started = true; continue; }
+      if (/\s/.test(char)) {
+        if (started) words.push(word);
+        word = "";
+        started = false;
+        continue;
+      }
+      word += char;
+      started = true;
+    }
+    if (quote) return { error: L(`引用符 ${quote} が閉じていない`, `unclosed quote ${quote}`) };
+    if (started) words.push(word);
+    return { words };
+  }
+
+  function knownPaths() {
+    const paths = new Set(Object.keys(files));
+    Object.keys(files).forEach((path) => {
+      const parts = path.split("/");
+      for (let depth = 1; depth < parts.length; depth += 1) paths.add(`${parts.slice(0, depth).join("/")}/`);
+    });
+    (typeof folders !== "undefined" ? folders : []).forEach((folder) => paths.add(`${String(folder).replace(/\/$/, "")}/`));
+    return [...paths].sort();
+  }
+
+  function listDirectory(target = "") {
+    const prefix = target.replace(/^\.?\/?/, "").replace(/\/?$/, target && target !== "." ? "/" : "");
+    const children = new Set();
+    knownPaths().forEach((path) => {
+      if (!path.startsWith(prefix) || path === prefix) return;
+      const rest = path.slice(prefix.length);
+      const slash = rest.indexOf("/");
+      children.add(slash === -1 ? rest : rest.slice(0, slash + 1));
+    });
+    if (!children.size && prefix) return null;
+    return [...children].sort((a, b) => (b.endsWith("/") - a.endsWith("/")) || a.localeCompare(b));
+  }
+
+  function completeCommandLine() {
+    const input = elements.commandInput;
+    const before = input.value.slice(0, input.selectionStart);
+    const after = input.value.slice(input.selectionEnd);
+    const match = /(\S*)$/.exec(before);
+    const partial = match[1].replace(/^["']/, "");
+    const words = before.trim().split(/\s+/);
+    const first = words.length <= 1 && !/\s$/.test(before);
+    let candidates;
+    if (terminalMode === "repl") return;
+    if (first) candidates = ["popcorn", "ls", "cat", "clear", "help"];
+    else candidates = [...(words[0] === "popcorn" ? POPCORN_OPTIONS : []), ...knownPaths()];
+    candidates = candidates.filter((candidate) => candidate.startsWith(partial));
+    if (!candidates.length) return;
+    let common = candidates[0];
+    candidates.forEach((candidate) => {
+      while (!candidate.startsWith(common)) common = common.slice(0, -1);
+    });
+    if (candidates.length > 1 && common === partial) {
+      terminalWrite(`${elements.commandPrompt.textContent} ${input.value}`, "term-command");
+      terminalWrite(candidates.join("  "), "term-note");
+      return;
+    }
+    const unique = candidates.length === 1;
+    const completed = unique && !common.endsWith("/") ? `${shellQuote(common)} ` : (/[\s"'\\]/.test(common) ? shellQuote(common) : common);
+    const head = before.slice(0, before.length - match[1].length);
+    input.value = `${head}${completed}${after}`;
+    const caret = head.length + completed.length;
+    input.setSelectionRange(caret, caret);
+  }
+
+  function rememberCommand(line) {
+    if (line.trim() && commandHistory[commandHistory.length - 1] !== line) {
+      commandHistory.push(line);
+      commandHistory = commandHistory.slice(-100);
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(commandHistory)); } catch {}
+    }
+    historyIndex = commandHistory.length;
+    historyDraft = "";
+  }
+
+  function startCommand(message) {
+    if (!runtimeReady || !worker) {
+      terminalWrite(L("実行環境を準備している。少し待ってからもう一度打ってほしい", "The runtime is still loading. Try again in a moment."), "term-note");
+      return;
+    }
+    if (running) {
+      terminalWrite(L("ほかのプログラムを実行している。終わるのを待つか Ctrl+C で止める", "Another program is running. Wait for it or press Ctrl+C."), "term-note");
+      return;
+    }
+    track("pc_command", message.type === "command" ? (message.argv[0] || "repl").replace(/^[^-].*\.pop(corn)?$/i, "file") : "repl");
+    terminalBusy = true;
+    running = true;
+    document.body.classList.add("is-running");
+    clearTimeout(analysisTimer);
+    elements.runButton.disabled = true;
+    elements.stopButton.disabled = false;
+    setCommandPrompt("", { input: false });
+    elements.commandForm.classList.add("is-busy");
+    if (message.type === "command") setRunFeedback("running", L("実行中…", "Running…"));
+    const runFiles = { ...files };
+    if (editorOwnsFile()) runFiles[activeFile] = getSource();
+    worker.postMessage({ ...message, files: runFiles, secrets: loadSecrets() });
+  }
+
+  function runShellCommand(line) {
+    const parsed = splitCommandLine(line);
+    if (parsed.error) { terminalWrite(parsed.error, "term-error"); return; }
+    const [command, ...rest] = parsed.words;
+    if (!command) return;
+    if (command === "clear" || command === "cls") { elements.terminalLog.replaceChildren(); return; }
+    if (command === "help") { terminalWrite(terminalUsage(), "term-note"); return; }
+    if (command === "ls" || command === "dir") {
+      const targets = rest.length ? rest : [""];
+      targets.forEach((target) => {
+        const children = listDirectory(target);
+        if (!children) terminalWrite(L(`ls: '${target}' というフォルダーはない`, `ls: no folder named '${target}'`), "term-error");
+        else terminalWrite(children.join("  ") || L("（ファイルはない）", "(no files)"));
+      });
+      return;
+    }
+    if (command === "cat") {
+      if (!rest.length) { terminalWrite(L("cat: 表示するファイルを書く（例: cat main.pop）", "cat: name a file (e.g. cat main.pop)"), "term-error"); return; }
+      rest.forEach((target) => {
+        const path = target.replace(/^\.?\//, "");
+        const content = path === activeFile && editorOwnsFile() ? getSource() : files[path];
+        if (typeof content !== "string") terminalWrite(L(`cat: '${target}' というファイルはない`, `cat: no file named '${target}'`), "term-error");
+        else if (fileMode(path) !== "text") terminalWrite(L(`cat: '${target}' はテキストのファイルではない`, `cat: '${target}' is not a text file`), "term-error");
+        else terminalWrite(content);
+      });
+      return;
+    }
+    if (command === "popcorn" || command === "pop") {
+      startCommand({ type: "command", argv: rest });
+      return;
+    }
+    if (/\.pop(corn)?$/i.test(command)) {
+      terminalWrite(L(`ファイルを実行するときは，前に popcorn をつける: popcorn ${line.trim()}`, `To run a file, put popcorn first: popcorn ${line.trim()}`), "term-error");
+      return;
+    }
+    terminalWrite(L(`${command}: このコマンドはない（help で一覧を表示する）`, `${command}: command not found (type help for a list)`), "term-error");
+  }
+
+  function submitCommandLine() {
+    const input = elements.commandInput;
+    const line = input.value;
+    if (terminalBusy) {
+      if (currentInputId === null || !worker) return;
+      terminalWrite(`${elements.commandPrompt.textContent} ${line}`, "term-command");
+      worker.postMessage({ type: "input-result", id: currentInputId, value: line });
+      currentInputId = null;
+      input.value = "";
+      setCommandPrompt("", { input: false });
+      setRunFeedback("running", L("実行中…", "Running…"));
+      return;
+    }
+    input.value = "";
+    terminalWrite(`${elements.commandPrompt.textContent} ${line}`, "term-command");
+    if (terminalMode === "repl") {
+      if (line.trim()) rememberCommand(line);
+      startCommand({ type: "repl-line", line });
+      return;
+    }
+    rememberCommand(line);
+    runShellCommand(line);
+  }
+
+  function applyChangedFiles(changed = {}) {
+    const paths = Object.keys(changed).filter((path) => typeof changed[path] === "string");
+    if (!paths.length) return;
+    paths.forEach((path) => { files[path] = changed[path]; });
+    if (paths.includes(activeFile) && editorOwnsFile()) setSource(files[activeFile], { markChanged: true, focus: false });
+    persistFiles();
+    renderExplorer();
+  }
+
+  function handleCommandResult(message) {
+    const ok = !message.error && !message.code;
+    if (message.error) terminalWrite(localizeError(message.error), "term-error");
+    if (message.type === "command-result") {
+      applyChangedFiles(message.files);
+      if (message.code && !message.error) terminalWrite(L(`（終了コード ${message.code}）`, `(exit code ${message.code})`), "term-note");
+      if (message.repl) {
+        setTerminalMode("repl");
+        terminalWrite(L("PopCorn の REPL を始めた。文を打つと実行する（:quit で終わる）", "PopCorn REPL. Type a statement to run it (:quit to leave)."), "term-note");
+      }
+      setRunFeedback(ok ? "success" : "error", ok ? L("できました", "Done") : L("確認が必要です", "Needs a look"), ok ? 1400 : 2600);
+      if (Number.isFinite(message.elapsedMs)) elements.runTime.textContent = `${message.elapsedMs} ms`;
+      elements.runState.textContent = ok ? L("完了", "Done") : L("エラー", "Error");
+    } else if (message.quit) {
+      setTerminalMode("shell");
+      terminalWrite(L("REPL を終了しました。", "Left the REPL."), "term-note");
+    } else if (message.prompt !== undefined) {
+      replPrompt = message.prompt.trim() ? ">>" : "..";
+    }
+    finishRun();
+  }
+
+  function finishCommand() {
+    terminalBusy = false;
+    currentInputId = null;
+    elements.commandForm.classList.remove("is-busy");
+    setCommandPrompt(terminalMode === "repl" ? replPrompt : "$");
+    focusCommandInput();
+  }
+
+  function bindTerminal() {
+    setCommandPrompt("$");
+    elements.commandForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitCommandLine();
+    });
+    elements.commandInput.addEventListener("keydown", (event) => {
+      const input = elements.commandInput;
+      const primary = event.ctrlKey || event.metaKey;
+      if (event.key === "Tab" && !event.shiftKey && !terminalBusy) {
+        event.preventDefault();
+        completeCommandLine();
+        return;
+      }
+      if (event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "c" && input.selectionStart === input.selectionEnd) {
+        event.preventDefault();
+        if (running) { stopRun(); return; }
+        terminalWrite(`${elements.commandPrompt.textContent} ${input.value}^C`, "term-command");
+        input.value = "";
+        return;
+      }
+      if (primary && event.key.toLowerCase() === "l") {
+        event.preventDefault();
+        elements.terminalLog.replaceChildren();
+        return;
+      }
+      if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !terminalBusy && commandHistory.length) {
+        event.preventDefault();
+        if (historyIndex === commandHistory.length) historyDraft = input.value;
+        historyIndex = Math.max(0, Math.min(commandHistory.length, historyIndex + (event.key === "ArrowUp" ? -1 : 1)));
+        input.value = historyIndex === commandHistory.length ? historyDraft : commandHistory[historyIndex];
+        const end = input.value.length;
+        requestAnimationFrame(() => input.setSelectionRange(end, end));
+      }
+    });
+    elements.terminalPanel.addEventListener("mouseup", () => {
+      if (window.getSelection()?.isCollapsed !== false) elements.commandInput.focus({ preventScroll: true });
+    });
+    elements.terminalTab.addEventListener("click", focusCommandInput);
   }
 
   function valueText(value) {
@@ -1259,6 +1639,11 @@ doubled >> Display.`;
     elements.outputPanel.hidden = name !== "output";
     elements.diagnosticsPanel.hidden = name !== "diagnostics";
     elements.astPanel.hidden = name !== "ast";
+    elements.terminalPanel.hidden = name !== "terminal";
+    if (name === "terminal") {
+      if (!elements.terminalLog.textContent) terminalWelcome();
+      scrollTerminal();
+    }
   }
 
   function parseSpecification(markdown) {
@@ -3956,8 +4341,11 @@ doubled >> Display.`;
         diagnostics: elements.diagnosticsPanel,
         ast: elements.astPanel,
       };
-      copyText(panels[currentResultTab].textContent, L("表示内容をコピーしました", "Output copied"));
+      copyText(currentResultTab === "terminal"
+        ? [...elements.terminalLog.children].map((line) => line.textContent).join("\n")
+        : panels[currentResultTab].textContent, L("表示内容をコピーしました", "Output copied"));
     });
+    bindTerminal();
     elements.terminalInputForm.addEventListener("submit", (event) => {
       event.preventDefault();
       if (currentInputId === null) return;
@@ -4042,6 +4430,7 @@ doubled >> Display.`;
     share: shareSource,
     run: startRun,
     stop: stopRun,
+    openTerminal,
     format: formatSource,
     fontSize: changeFont,
     showPanel: (name) => { setResultCollapsed(false); selectResultTab(name); if (compactViewport.matches) openMobileResultDrawer({ expanded: true }); },

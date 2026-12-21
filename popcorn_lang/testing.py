@@ -112,7 +112,13 @@ async def run_defined_tests(evaluator: Evaluator, program) -> list[CaseResult]:
     return results
 
 
-async def run_test_source(source: str, path: str = "<source>", args: list[str] | None = None) -> FileResult:
+async def run_test_source(
+    source: str,
+    path: str = "<source>",
+    args: list[str] | None = None,
+    *,
+    files: dict[str, str] | None = None,
+) -> FileResult:
     result = FileResult(path)
     try:
         tokens = Lexer(source).tokenize()
@@ -125,6 +131,10 @@ async def run_test_source(source: str, path: str = "<source>", args: list[str] |
     evaluator = Evaluator()
     evaluator.script_args = list(args or [])
     evaluator.source_path = path
+    if files is not None:  # Playground のファイル
+        from .modules import VirtualModuleLoader
+
+        evaluator.module_loader = VirtualModuleLoader(files)
     # Use で読み込むファイルは、テストファイルからの相対パスで探す（Use があるとき）
     module_loader = getattr(evaluator, "module_loader", None)
     if module_loader is not None and path != "<source>":
@@ -223,17 +233,73 @@ async def run_test_paths(targets: list[Path], out=None) -> int:
     out = out or sys.stdout
     files = collect_test_files(targets)
     if not files:
-        print(t("テストファイルが見つかりません。名前が _test.pop で終わるファイルを作るか、ファイルを指定してください。", "No test files found. Create a file whose name ends with _test.pop, or name a file."), file=out)
+        print(no_test_files(), file=out)
         return 1
 
-    results = []
-    for index, path in enumerate(files):
+    async def run(path: Path) -> FileResult:
         try:
             source = path.read_text(encoding="utf-8")
         except OSError as exc:
-            result = FileResult(str(path), error=f"IOError: {exc}")
-        else:
-            result = await run_test_source(source, str(path))
+            return FileResult(str(path), error=f"IOError: {exc}")
+        return await run_test_source(source, str(path))
+
+    return await _report(files, run, out)
+
+
+def no_test_files() -> str:
+    return t(
+        "テストファイルが見つかりません。名前が _test.pop で終わるファイルを作るか、ファイルを指定してください。",
+        "No test files found. Create a file whose name ends with _test.pop, or name a file.",
+    )
+
+
+def collect_virtual_test_files(targets: list[str], files: dict[str, str]) -> list[str] | str:
+    """Playground 版の collect_test_files。見つからないパスがあれば、そのパスを返す。"""
+    import posixpath
+
+    names = sorted(name for name, source in files.items() if isinstance(source, str))
+    found: list[str] = []
+    for target in targets or ["."]:
+        key = posixpath.normpath(target.lstrip("/"))
+        if key in files:
+            found.append(key)
+            continue
+        prefix = "" if key == "." else key + "/"
+        inside = [name for name in names if name.startswith(prefix)]
+        if not inside:
+            return target
+        found.extend(
+            name for name in inside
+            if name.endswith(TEST_FILE_SUFFIXES)
+            and not any(part.startswith(".") for part in name[len(prefix):].split("/"))
+        )
+    return found
+
+
+async def run_virtual_test_paths(targets: list[str], files: dict[str, str], out=None) -> int:
+    """Playground の `popcorn test`。ディスクの代わりに files（パス -> 中身）から読む。"""
+    out = out or sys.stdout
+    found = collect_virtual_test_files(targets, files)
+    if isinstance(found, str):
+        print(t(f"IOError: '{found}' というファイルもフォルダーもありません", f"IOError: no file or folder named '{found}'"), file=out)
+        return 1
+    if not found:
+        print(no_test_files(), file=out)
+        return 1
+
+    async def run(path: str) -> FileResult:
+        source = files[path]
+        if not isinstance(source, str) or source.startswith("data:"):
+            return FileResult(path, error=t("IOError: テキストのファイルではありません", "IOError: not a text file"))
+        return await run_test_source(source, path, files=files)
+
+    return await _report(found, run, out)
+
+
+async def _report(paths, run, out) -> int:
+    results = []
+    for index, path in enumerate(paths):
+        result = await run(path)
         results.append(result)
         if index:
             print(file=out)
@@ -243,7 +309,6 @@ async def run_test_paths(targets: list[Path], out=None) -> int:
     print(format_summary(results), file=out)
     total = sum(len(result.cases) for result in results)
     return 0 if total and all(result.ok for result in results) else 1
-
 
 
 async def run_tests_after_program(evaluator: Evaluator, source: str) -> dict | None:
