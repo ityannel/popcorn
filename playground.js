@@ -288,6 +288,8 @@ doubled >> Display.`;
     editor.session.on("change", onSourceChanged);
     editor.selection.on("changeCursor", updateEditorStatus);
     updateAceTheme();
+    setupFunctionHover();
+    installCompleter([]);
   }
 
   function getSource() {
@@ -854,16 +856,126 @@ doubled >> Display.`;
       ace.require("ace/ext/language_tools");
       editor.completers = [{
         getCompletions(_editor, _session, _position, _prefix, callback) {
-          callback(null, names.map((name) => ({
-            caption: name,
-            value: name,
-            meta: /^[A-Z]/.test(name) ? "PopCorn 処理" : "予約語",
-            score: 1000,
-          })));
+          const own = userFunctionDefinitions();
+          const ownNames = new Set(own.map((definition) => definition.name));
+          callback(null, [
+            ...own.map((definition) => ({
+              caption: definition.name,
+              value: definition.name,
+              meta: "自分の関数",
+              docText: userFunctionDocText(definition),
+              score: 1100,
+            })),
+            ...names.filter((name) => !ownNames.has(name)).map((name) => ({
+              caption: name,
+              value: name,
+              meta: /^[A-Z]/.test(name) ? "PopCorn 処理" : "予約語",
+              score: 1000,
+            })),
+          ]);
         },
       }];
     } catch {
     }
+  }
+
+  // 今のファイルにある `pop` の定義（関数の説明つき）。同じ文章なら読み直さない。
+  let userFunctionCache = { source: null, definitions: [] };
+  function userFunctionDefinitions() {
+    const source = getSource();
+    if (userFunctionCache.source !== source) {
+      const definitions = window.PopCornFormatter?.findFunctionDefinitions?.(source) || [];
+      userFunctionCache = { source, definitions };
+    }
+    return userFunctionCache.definitions;
+  }
+
+  function userFunctionDocText(definition) {
+    const lines = [window.PopCornFormatter.functionSignature(definition)];
+    if (definition.doc) lines.push("", definition.doc);
+    const processParams = definition.params.filter((param) => param.process).map((param) => param.name);
+    if (processParams.length) lines.push("", `処理引数: ${processParams.join("，")}（丸括弧の式か : のブロックで渡す）`);
+    lines.push("", `${definition.line + 1} 行目で定義`);
+    return lines.join("\n");
+  }
+
+  // エディタの中で，自分の関数の名前にマウスを乗せると，その説明を出す。
+  function setupFunctionHover() {
+    if (!editor) return;
+    const tip = document.createElement("div");
+    tip.className = "caption-tip code-tip";
+    tip.setAttribute("role", "tooltip");
+    document.body.appendChild(tip);
+    let showTimer = 0;
+    let shownKey = "";
+
+    function hide() {
+      clearTimeout(showTimer);
+      tip.classList.remove("visible");
+      shownKey = "";
+    }
+
+    function wordAt(row, column) {
+      const line = editor.session.getLine(row);
+      const pattern = /[A-Za-z_][A-Za-z0-9_]*/g;
+      let match;
+      while ((match = pattern.exec(line))) {
+        if (column >= match.index && column < match.index + match[0].length) {
+          return { word: match[0], start: match.index };
+        }
+      }
+      return null;
+    }
+
+    function show(definition, row, start) {
+      tip.replaceChildren();
+      const signature = document.createElement("code");
+      signature.className = "code-tip-signature";
+      signature.textContent = window.PopCornFormatter.functionSignature(definition);
+      tip.appendChild(signature);
+      const body = userFunctionDocText(definition).split("\n").slice(1).join("\n").replace(/\n\n/g, "\n").trim();
+      if (body) {
+        const text = document.createElement("div");
+        text.className = "code-tip-doc";
+        text.textContent = body;
+        tip.appendChild(text);
+      }
+      tip.style.left = "0px";
+      tip.style.top = "0px";
+      tip.classList.add("visible");
+      const anchor = editor.renderer.textToScreenCoordinates(row, start);
+      const lineHeight = editor.renderer.lineHeight || 18;
+      const box = tip.getBoundingClientRect();
+      const margin = 8;
+      const left = Math.max(margin, Math.min(anchor.pageX, window.innerWidth - box.width - margin));
+      let top = anchor.pageY + lineHeight + 4;
+      if (top + box.height > window.innerHeight - margin) top = Math.max(margin, anchor.pageY - box.height - 4);
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+    }
+
+    editor.on("mousemove", (event) => {
+      const position = event.getDocumentPosition();
+      const screen = editor.renderer.textToScreenCoordinates(position.row, position.column);
+      // 行の終わりより右にマウスがあるときは出さない
+      if (event.clientX > screen.pageX + (editor.renderer.characterWidth || 8)) { hide(); return; }
+      const found = wordAt(position.row, position.column);
+      const token = found && editor.session.getTokenAt(position.row, found.start + 1);
+      if (!found || /comment|string/.test(token?.type || "")) { hide(); return; }
+      const definition = userFunctionDefinitions().find((candidate) => candidate.name === found.word);
+      if (!definition) { hide(); return; }
+      const key = `${position.row}:${found.start}:${found.word}`;
+      if (key === shownKey) return;
+      clearTimeout(showTimer);
+      tip.classList.remove("visible");
+      shownKey = key;
+      showTimer = setTimeout(() => show(definition, position.row, found.start), 300);
+    });
+    editor.container.addEventListener("mouseleave", hide);
+    editor.on("change", hide);
+    editor.container.addEventListener("wheel", hide, { passive: true });
+    editor.on("blur", hide);
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
   }
 
   function startRun() {

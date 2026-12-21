@@ -1314,6 +1314,20 @@ body.lesson-open .workspace {
   opacity: 1;
   transform: none;
 }
+/* エディタで自分の関数に乗せたときの説明 */
+.caption-tip.code-tip {
+  max-width: min(420px, calc(100vw - 16px));
+  white-space: pre-wrap;
+}
+.code-tip-signature {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+.code-tip-doc {
+  margin-top: 4px;
+}
 @media (prefers-reduced-motion: reduce) {
   .caption-tip { transition: none; }
 }
