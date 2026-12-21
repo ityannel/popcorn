@@ -2,6 +2,9 @@
   "use strict";
 
   const APP_ROOT = new URL(".", document.currentScript?.src || location.href);
+  // 英語版（/en/playground/）は <html lang="en">。画面の言葉は L(日本語, 英語) で選ぶ。
+  const EN = document.documentElement.lang === "en";
+  const L = (ja, en) => (EN ? en : ja);
 
   const track = (name, v) => {
     try { window.itya?.track(name, v === undefined ? undefined : { v: String(v).slice(0, 60) }); } catch { }
@@ -405,7 +408,7 @@ doubled >> Display.`;
       return;
     }
     syncLayoutPresetButtons(preset);
-    announce(`「${preset === "focus" ? "集中" : preset === "try" ? "試す" : "学ぶ"}」レイアウトにしました`);
+    announce(L(`「${preset === "focus" ? "集中" : preset === "try" ? "試す" : "学ぶ"}」レイアウトにしました`, `Layout: ${preset === "focus" ? "Focus" : preset === "try" ? "Try" : "Learn"}`));
     closeToolMenu();
   }
 
@@ -429,7 +432,7 @@ doubled >> Display.`;
     elements.toggleSidebarButton?.setAttribute("aria-pressed", String(sidebarCollapsed));
     elements.toggleSidebarButton?.setAttribute(
       "aria-label",
-      sidebarCollapsed ? "サンプル棚を開く" : "サンプル棚を閉じる",
+      sidebarCollapsed ? L("サンプル棚を開く", "Open the sidebar") : L("サンプル棚を閉じる", "Close the sidebar"),
     );
     if (persist) {
       localStorage.setItem(
@@ -447,7 +450,7 @@ doubled >> Display.`;
     elements.toggleResultButton?.setAttribute("aria-pressed", String(resultCollapsed));
     elements.toggleResultButton?.setAttribute(
       "aria-label",
-      resultCollapsed ? "結果棚を開く" : "結果棚を閉じる",
+      resultCollapsed ? L("結果棚を開く", "Open the panel") : L("結果棚を閉じる", "Close the panel"),
     );
     if (persist) {
       localStorage.setItem(
@@ -485,7 +488,7 @@ doubled >> Display.`;
     elements.resultDrawerHandle?.setAttribute("aria-expanded", String(mobileResultExpanded));
     elements.resultDrawerHandle?.setAttribute(
       "aria-label",
-      mobileResultExpanded ? "結果棚を小さくする" : "結果棚を広げる",
+      mobileResultExpanded ? L("結果棚を小さくする", "Shrink the panel") : L("結果棚を広げる", "Expand the panel"),
     );
     applyMobilePaneState();
   }
@@ -495,7 +498,7 @@ doubled >> Display.`;
     mobileResultExpanded = false;
     document.body.classList.remove("mobile-result-open", "mobile-result-expanded");
     elements.resultDrawerHandle?.setAttribute("aria-expanded", "false");
-    elements.resultDrawerHandle?.setAttribute("aria-label", "結果棚を広げる");
+    elements.resultDrawerHandle?.setAttribute("aria-label", L("結果棚を広げる", "Expand the panel"));
     applyMobilePaneState({ focus: focusCode });
   }
 
@@ -677,8 +680,8 @@ doubled >> Display.`;
       row = lines.length - 1;
       column = lines.at(-1).length;
     }
-    elements.cursorStatus.textContent = `行 ${row + 1}, 列 ${column + 1}`;
-    elements.characterStatus.textContent = `${source.length} 文字`;
+    elements.cursorStatus.textContent = L(`行 ${row + 1}, 列 ${column + 1}`, `Ln ${row + 1}, Col ${column + 1}`);
+    elements.characterStatus.textContent = L(`${source.length} 文字`, `${source.length} chars`);
   }
 
   let quietChange = false;
@@ -687,7 +690,7 @@ doubled >> Display.`;
     const tab = [...elements.editorTabs.querySelectorAll("[data-tab]")].find((el) => el.dataset.tab === activeFile);
     tab?.classList.toggle("dirty", on);
     const close = tab?.querySelector(".etab-close");
-    if (close) close.dataset.tip = on ? "保存していない変更があります（すぐに自動で保存します）" : "閉じる";
+    if (close) close.dataset.tip = on ? L("保存していない変更があります（すぐに自動で保存します）", "Unsaved changes (saved automatically in a moment)") : L("閉じる", "Close");
   }
 
   function onSourceChanged() {
@@ -695,13 +698,13 @@ doubled >> Display.`;
     updateEditorStatus();
     clearTimeout(saveTimer);
     if (!quietChange) {
-      elements.saveStatus.textContent = "保存中…";
+      elements.saveStatus.textContent = L("保存中…", "Saving…");
       setDirty(true);
     }
     saveTimer = setTimeout(() => {
       persistFiles();
       setDirty(false);
-      elements.saveStatus.textContent = "自動保存済み";
+      elements.saveStatus.textContent = L("自動保存済み", "Auto-saved");
     }, quietChange ? 350 : 1200);
     scheduleAnalysis();
   }
@@ -727,13 +730,13 @@ doubled >> Display.`;
     runtimeReady = false;
     elements.runButton.disabled = true;
     elements.checkLessonButton.disabled = true;
-    setRuntimeStatus("loading", "実行環境を準備しています");
-    worker = new Worker(new URL("playground-worker.js", APP_ROOT));
+    setRuntimeStatus("loading", L("実行環境を準備しています", "Preparing the runtime"));
+    worker = new Worker(new URL(`playground-worker.js${EN ? "?lang=en" : ""}`, APP_ROOT));
     worker.addEventListener("message", handleWorkerMessage);
     worker.addEventListener("error", (event) => {
       finishRun();
-      setRuntimeStatus("error", "実行環境を開始できません");
-      showDiagnostics([event.message || "Web Worker の起動に失敗しました"]);
+      setRuntimeStatus("error", L("実行環境を開始できません", "Could not start the runtime"));
+      showDiagnostics([event.message || L("Web Worker の起動に失敗しました", "The Web Worker failed to start")]);
     });
   }
 
@@ -742,8 +745,8 @@ doubled >> Display.`;
     if (message.type === "ready") {
       runtimeReady = true;
       elements.runButton.disabled = false;
-      setRuntimeStatus("ready", "現行 Python 実装に接続済み");
-      setRunFeedback("ready", "準備完了", 1200);
+      setRuntimeStatus("ready", L("現行 Python 実装に接続済み", "Connected to the Python implementation"));
+      setRunFeedback("ready", L("準備完了", "Ready"), 1200);
       runtimeNames = [...new Set([
         ...(message.builtins ?? []),
         ...(message.specialForms ?? []),
@@ -775,12 +778,12 @@ doubled >> Display.`;
       changed.forEach((path) => { files[path] = message.files[path]; });
       if (changed.includes(activeFile) && editorOwnsFile()) setSource(files[activeFile], { markChanged: false, focus: false });
       persistFiles();
-      showToast(`保存してあった ${changed.length} 個のコードの { } ブロックを、新しい書き方（: と字下げ）に直しました`);
+      showToast(L(`保存してあった ${changed.length} 個のコードの { } ブロックを、新しい書き方（: と字下げ）に直しました`, `Rewrote the { } blocks in ${changed.length} saved files to the new style (: and indentation)`));
       return;
     }
     if (message.type === "boot-error") {
-      setRuntimeStatus("error", "実行環境の読み込みに失敗");
-      setRunFeedback("error", "準備できませんでした", 2600);
+      setRuntimeStatus("error", L("実行環境の読み込みに失敗", "Failed to load the runtime"));
+      setRunFeedback("error", L("準備できませんでした", "Not ready"), 2600);
       showDiagnostics([message.message]);
       return;
     }
@@ -790,10 +793,10 @@ doubled >> Display.`;
     }
     if (message.type === "input") {
       currentInputId = message.id;
-      elements.terminalPrompt.textContent = message.prompt || "入力";
+      elements.terminalPrompt.textContent = message.prompt || L("入力", "Input");
       elements.terminalInputForm.hidden = false;
       elements.resultBody.classList.add("input-active");
-      setRunFeedback("waiting", "入力待ち");
+      setRunFeedback("waiting", L("入力待ち", "Waiting for input"));
       revealResult({ input: true });
       selectResultTab("output");
       requestAnimationFrame(() => elements.terminalInput.focus());
@@ -834,10 +837,10 @@ doubled >> Display.`;
       showDiagnostics(message.ok ? [] : [message.error]);
       track(message.ok ? "pc_ok" : "pc_error", message.elapsedMs < 50 ? "<50ms" : message.elapsedMs < 500 ? "<500ms" : message.elapsedMs < 3000 ? "<3s" : "3s+");
       if (message.ok) {
-        elements.runState.textContent = "完了";
+        elements.runState.textContent = L("完了", "Done");
         setRunFeedback(
           "success",
-          message.tests ? `テスト ${message.tests.total} 件すべて成功` : "できました",
+          message.tests ? L(`テスト ${message.tests.total} 件すべて成功`, `All ${message.tests.total} tests passed`) : L("できました", "Done"),
           1800,
         );
         if (message.lesson) handleLessonResult(message.lesson);
@@ -850,8 +853,8 @@ doubled >> Display.`;
         }
       } else {
         appendOutput(localizeError(message.error), true);
-        elements.runState.textContent = "エラー";
-        setRunFeedback("error", "確認が必要です", 2600);
+        elements.runState.textContent = L("エラー", "Error");
+        setRunFeedback("error", L("確認が必要です", "Check the error"), 2600);
         if (!message.tests) selectResultTab("diagnostics");
         if (activeLessonId && currentSidePanel === "lesson") {
           recordLearning("failure", activeLessonId, localizeError(message.error));
@@ -862,7 +865,7 @@ doubled >> Display.`;
         }
       }
       elements.runTime.textContent = `${message.elapsedMs ?? 0} ms`;
-      announce(message.ok ? "実行が完了しました" : "実行でエラーが見つかりました");
+      announce(message.ok ? L("実行が完了しました", "Run finished") : L("実行でエラーが見つかりました", "The run hit an error"));
       finishRun();
     }
   }
@@ -879,14 +882,14 @@ doubled >> Display.`;
             ...own.map((definition) => ({
               caption: definition.name,
               value: definition.name,
-              meta: "自分の関数",
+              meta: L("自分の関数", "your function"),
               docText: userFunctionDocText(definition),
               score: 1100,
             })),
             ...names.filter((name) => !ownNames.has(name)).map((name) => ({
               caption: name,
               value: name,
-              meta: /^[A-Z]/.test(name) ? "PopCorn 処理" : "予約語",
+              meta: /^[A-Z]/.test(name) ? L("PopCorn 処理", "PopCorn process") : L("予約語", "keyword"),
               score: 1000,
             })),
           ]);
@@ -911,8 +914,8 @@ doubled >> Display.`;
     const lines = [window.PopCornFormatter.functionSignature(definition)];
     if (definition.doc) lines.push("", definition.doc);
     const processParams = definition.params.filter((param) => param.process).map((param) => param.name);
-    if (processParams.length) lines.push("", `処理引数: ${processParams.join("，")}（丸括弧の式か : のブロックで渡す）`);
-    lines.push("", `${definition.line + 1} 行目で定義`);
+    if (processParams.length) lines.push("", L(`処理引数: ${processParams.join("，")}（丸括弧の式か : のブロックで渡す）`, `Process arguments: ${processParams.join(", ")} (pass an expression in parentheses or a : block)`));
+    lines.push("", L(`${definition.line + 1} 行目で定義`, `Defined on line ${definition.line + 1}`));
     return lines.join("\n");
   }
 
@@ -997,7 +1000,7 @@ doubled >> Display.`;
 
   function startRun() {
     if (!runtimeReady || running) return;
-    if (viewerActive) { showToast(activeFile === SPEC_FILE ? "仕様書は、実行できません" : "画像やバイナリのファイルは、実行できません"); return; }
+    if (viewerActive) { showToast(activeFile === SPEC_FILE ? L("仕様書は、実行できません", "The specification can't be run") : L("画像やバイナリのファイルは、実行できません", "Images and binary files can't be run")); return; }
     track("pc_run", currentSidePanel === "lesson" && activeLessonId ? "lesson" : String(activeFile || "").startsWith("samples/") ? "sample" : "own");
     running = true;
     document.body.classList.add("is-running");
@@ -1007,15 +1010,15 @@ doubled >> Display.`;
     elements.stopButton.disabled = false;
     elements.outputPanel.classList.remove("error");
     elements.outputPanel.textContent = "";
-    elements.runState.textContent = "実行中";
-    elements.runTime.textContent = "計測中…";
-    setRunFeedback("running", "実行中…");
+    elements.runState.textContent = L("実行中", "Running");
+    elements.runTime.textContent = L("計測中…", "Timing…");
+    setRunFeedback("running", L("実行中…", "Running…"));
     if (activeLessonId && currentSidePanel === "lesson") {
       setRobotMood("thinking");
     }
     revealResult();
     selectResultTab("output");
-    announce("実行を開始しました");
+    announce(L("実行を開始しました", "Run started"));
     elements.checkLessonButton.disabled = true;
     const source = getSource();
     const runFiles = { ...files };
@@ -1040,10 +1043,10 @@ doubled >> Display.`;
     elements.terminalInputForm.hidden = true;
     elements.resultBody.classList.remove("input-active");
     currentInputId = null;
-    appendOutput("実行を停止しました。", true);
-    elements.runState.textContent = "停止";
+    appendOutput(L("実行を停止しました。", "Stopped."), true);
+    elements.runState.textContent = L("停止", "Stopped");
     elements.runTime.textContent = "— ms";
-    setRunFeedback("stopped", "停止しました", 1800);
+    setRunFeedback("stopped", L("停止しました", "Stopped"), 1800);
     setRobotMood("encourage", 1800);
     finishRun();
     createWorker();
@@ -1127,7 +1130,7 @@ doubled >> Display.`;
     document.dispatchEvent(new CustomEvent("pop:diagnostics", { detail: { errors: errorItems.length, warnings: warningItems.length } }));
     elements.diagnosticsPanel.replaceChildren();
     if (!items.length) {
-      elements.diagnosticsPanel.textContent = "構文上の問題はありません。";
+      elements.diagnosticsPanel.textContent = L("構文上の問題はありません。", "No syntax problems.");
     } else {
       items.forEach((item, index) => {
         const line = Math.max(
@@ -1137,10 +1140,10 @@ doubled >> Display.`;
         const button = document.createElement("button");
         button.type = "button";
         button.className = kinds[index] === "warning" ? "diagnostic-item warning" : "diagnostic-item";
-        button.setAttribute("aria-label", `${line}行目へ移動: ${localizedItems[index]}`);
+        button.setAttribute("aria-label", L(`${line}行目へ移動: ${localizedItems[index]}`, `Go to line ${line}: ${localizedItems[index]}`));
         const location = document.createElement("span");
         location.className = "diagnostic-location";
-        location.textContent = `${line}行目`;
+        location.textContent = L(`${line}行目`, `Line ${line}`);
         const description = document.createElement("span");
         description.className = "diagnostic-message";
         description.textContent = localizedItems[index];
@@ -1170,6 +1173,8 @@ doubled >> Display.`;
   }
 
   function localizeError(error) {
+    // 英語版では、実行環境の英語のメッセージをそのまま出す。
+    if (EN) return String(error ?? "An unknown error occurred.");
     return window.PopCornLocalization?.localizeError(error)
       ?? String(error ?? "不明なエラーが発生しました。");
   }
@@ -1177,7 +1182,7 @@ doubled >> Display.`;
   function renderAst(ast) {
     elements.astPanel.textContent = ast
       ? JSON.stringify(ast, null, 2)
-      : "有効な構文木はありません。";
+      : L("有効な構文木はありません。", "No valid syntax tree.");
   }
 
   function selectResultTab(name) {
@@ -1260,9 +1265,9 @@ doubled >> Display.`;
       if (!galleryLoaded) {
         examples = [{
           id: "fallback",
-          category: "はじめの一歩",
-          title: "はじめの一歩｜リストを2倍にしよう",
-          description: "Mapを使う短い例です。",
+          category: L("はじめの一歩", "First steps"),
+          title: L("はじめの一歩｜リストを2倍にしよう", "First steps｜Double a list"),
+          description: L("Mapを使う短い例です。", "A short example with Map."),
           interactive: false,
           code: FALLBACK_SOURCE,
         }];
@@ -1281,9 +1286,9 @@ doubled >> Display.`;
       const suffix = count > 1 ? ` ${count}` : "";
       return {
         id: `spec-${index}`,
-        category: "仕様の例",
-        title: `仕様の例｜${base}${suffix}`,
-        description: "仕様書に掲載されている実行例です。",
+        category: L("仕様の例", "From the spec"),
+        title: L(`仕様の例｜${base}${suffix}`, `From the spec｜${base}${suffix}`),
+        description: L("仕様書に掲載されている実行例です。", "An example from the specification."),
         interactive: false,
         code: item.code,
       };
@@ -1306,21 +1311,21 @@ doubled >> Display.`;
     elements.exampleList.innerHTML = visible.length ? visible.map((item, index) => `
       <button class="example-card" type="button" data-example-index="${examples.indexOf(item)}">
         <span class="example-meta">
-          <span class="example-category">${escapeHtml(item.category ?? "例")}</span>
-          ${item.interactive ? '<span class="example-interactive">⌨ 入力あり</span>' : ""}
+          <span class="example-category">${escapeHtml(item.category ?? L("例", "Example"))}</span>
+          ${item.interactive ? `<span class="example-interactive">⌨ ${L("入力あり", "Input")}</span>` : ""}
         </span>
-        <strong>${escapeHtml(item.title.split("｜").at(-1))}</strong>
-        <p>${escapeHtml(item.description ?? "すぐに実行できる例です。")}</p>
+        <strong>${escapeHtml(sampleTitle(item.title))}</strong>
+        <p>${escapeHtml(item.description ?? L("すぐに実行できる例です。", "Ready to run."))}</p>
       </button>
-    `).join("") : '<p class="muted">一致するコード例がありません。</p>';
+    `).join("") : `<p class="muted">${L("一致するコード例がありません。", "No matching examples.")}</p>`;
     elements.exampleList.querySelectorAll("[data-example-index]").forEach((button) => {
       button.addEventListener("click", () => {
         const item = examples[Number(button.dataset.exampleIndex)];
         setMobilePane("code");
         openSample(item);
         showToast(item.interactive
-          ? `「${item.title}」を読み込みました。実行すると入力欄が開きます`
-          : `「${item.title}」を読み込みました`);
+          ? L(`「${item.title}」を読み込みました。実行すると入力欄が開きます`, `Loaded "${sampleTitle(item.title)}". It asks for input when you run it`)
+          : L(`「${item.title}」を読み込みました`, `Loaded "${sampleTitle(item.title)}"`));
       });
     });
   }
@@ -2651,15 +2656,15 @@ doubled >> Display.`;
 
   function formatSource() {
     track("pc_format");
-    if (viewerActive) { showToast(activeFile === SPEC_FILE ? "仕様書は、整形できません" : "画像やバイナリのファイルは、整形できません"); return; }
+    if (viewerActive) { showToast(activeFile === SPEC_FILE ? L("仕様書は、整形できません", "The specification can't be formatted") : L("画像やバイナリのファイルは、整形できません", "Images and binary files can't be formatted")); return; }
     const formatter = window.PopCornFormatter;
     if (!formatter) {
-      showToast("整形機能を読み込めませんでした");
+      showToast(L("整形機能を読み込めませんでした", "Could not load the formatter"));
       return;
     }
     const formatted = formatter.formatDocument(getSource(), 4);
     setSource(formatted);
-    showToast("VS Codeと同じ規則でコードを整えました ✦");
+    showToast(L("VS Codeと同じ規則でコードを整えました ✦", "Formatted with the same rules as VS Code ✦"));
   }
 
   async function copyText(text, message) {
@@ -2667,11 +2672,12 @@ doubled >> Display.`;
       await navigator.clipboard.writeText(text);
       showToast(message);
     } catch {
-      showToast("クリップボードへコピーできませんでした");
+      showToast(L("クリップボードへコピーできませんでした", "Could not copy to the clipboard"));
     }
   }
 
-  const FS_KEY = "popcorn.playground.fs.v2";
+  // 英語版は、サンプルのファイル名も中身も英語なので、ファイルを別に持つ。
+  const FS_KEY = `popcorn.playground.fs.v2${EN ? ".en" : ""}`;
   const BLOCK_BACKUP_KEY = "popcorn.playground.fs.backup.colon-blocks";
   const SPEC_FILE = "specification.md";
   let files = {};
@@ -2699,8 +2705,8 @@ doubled >> Display.`;
   }
 
   const SAMPLES_DIR = "samples";
-  const SAMPLES_SEEDED_KEY = "popcorn.playground.samples.seeded.v3";
-  const SAMPLES_HASH_KEY = "popcorn.playground.samples.hash.v4";
+  const SAMPLES_SEEDED_KEY = `popcorn.playground.samples.seeded.v3${EN ? ".en" : ""}`;
+  const SAMPLES_HASH_KEY = `popcorn.playground.samples.hash.v4${EN ? ".en" : ""}`;
 
   function hashText(text) {
     let h = 5381;
@@ -2708,8 +2714,13 @@ doubled >> Display.`;
     return `${h.toString(36)}-${text.length.toString(36)}`;
   }
 
+  // 「分類｜題名」の題名。
+  function sampleTitle(title) {
+    return String(title).split("｜").at(-1).trim();
+  }
+
   function sampleFileName(title) {
-    const name = String(title).split("｜").at(-1).trim().replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
+    const name = sampleTitle(title).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
     return name || "sample";
   }
 
@@ -2773,7 +2784,7 @@ doubled >> Display.`;
       localStorage.setItem(FS_KEY, JSON.stringify({ files, folders, openTabs, expanded, selected, active: activeFile }));
       return true;
     } catch {
-      showToast("ブラウザーの保存容量がいっぱいで、保存できませんでした");
+      showToast(L("ブラウザーの保存容量がいっぱいで、保存できませんでした", "Could not save: the browser storage is full"));
       return false;
     }
   }
@@ -2893,7 +2904,7 @@ doubled >> Display.`;
       }
       if (text === null || text.includes("\u0000")) {
         if (bytes.length > MAX_BINARY_BYTES) {
-          showToast(`「${file.name}」は大きすぎて取り込めません（${formatBytes(MAX_BINARY_BYTES)} まで）`);
+          showToast(L(`「${file.name}」は大きすぎて取り込めません（${formatBytes(MAX_BINARY_BYTES)} まで）`, `"${file.name}" is too large to upload (up to ${formatBytes(MAX_BINARY_BYTES)})`));
           return null;
         }
         return bytesToDataUrl(bytes, type || file.type || "application/octet-stream");
@@ -2917,7 +2928,7 @@ doubled >> Display.`;
       if (!persistFiles()) { files[path] = before; return; }
       if (activeFile === path) showFile(path);
       renderExplorer();
-      showToast(`${baseOf(path)} を差し替えました`);
+      showToast(L(`${baseOf(path)} を差し替えました`, `Replaced ${baseOf(path)}`));
     });
     input.click();
   }
@@ -2947,7 +2958,7 @@ doubled >> Display.`;
         const shrunk = fit && (image.naturalWidth > image.clientWidth + 1 || image.naturalHeight > image.clientHeight + 1);
         const zoom = shrunk ? `${Math.round((image.clientWidth / image.naturalWidth) * 100)}%` : "100%";
         caption.textContent = `${image.naturalWidth} × ${image.naturalHeight} · ${size} · ${zoom}`;
-        stage.dataset.tip = fit ? (shrunk ? "クリックで実際の大きさ" : "") : "クリックで画面に合わせる";
+        stage.dataset.tip = fit ? (shrunk ? L("クリックで実際の大きさ", "Click for actual size") : "") : L("クリックで画面に合わせる", "Click to fit");
         stage.classList.toggle("zoomable", shrunk || !fit);
       };
       image.addEventListener("load", () => {
@@ -2964,21 +2975,21 @@ doubled >> Display.`;
       mediaObserver = new ResizeObserver(() => { if (image.naturalWidth) describe(); });
       mediaObserver.observe(stage);
       image.src = src;
-      setViewerStatus("画像", size);
+      setViewerStatus(L("画像", "Image"), size);
       return;
     }
     const broken = mode === "broken";
-    const title = broken ? "この画像は表示できません" : "このファイルは文字ではないため、エディターでは表示できません";
+    const title = broken ? L("この画像は表示できません", "This image can't be shown") : L("このファイルは文字ではないため、エディターでは表示できません", "This file isn't text, so the editor can't show it");
     const detail = broken
-      ? "中身が画像として読めません。前のバージョンで取り込んだ画像は、取り込むときに壊れていることがあります。元の画像を選び直すと、ここで見られるようになります。"
-      : "画像やバイナリのファイルは、編集すると壊れてしまうため、ここでは開きません。ダウンロードすると、ほかのアプリで開けます。";
+      ? L("中身が画像として読めません。前のバージョンで取り込んだ画像は、取り込むときに壊れていることがあります。元の画像を選び直すと、ここで見られるようになります。", "Its contents can't be read as an image. Images uploaded by an older version may have broken on upload. Choose the original image again to see it here.")
+      : L("画像やバイナリのファイルは、編集すると壊れてしまうため、ここでは開きません。ダウンロードすると、ほかのアプリで開けます。", "Images and binary files break when edited, so they don't open here. Download the file to open it in another app.");
     const action = broken
-      ? `<button type="button" class="dialog-btn primary" data-media-action="replace">${PopIcons.icon("cloud-upload")}<span>画像を選び直す</span></button>`
+      ? `<button type="button" class="dialog-btn primary" data-media-action="replace">${PopIcons.icon("cloud-upload")}<span>${L("画像を選び直す", "Choose the image again")}</span></button>`
       : "";
-    view.innerHTML = `<div class="media-notice" role="status"><span class="media-notice-icon" aria-hidden="true">${PopIcons.icon(broken ? "file-media" : "file-binary")}</span><p class="media-notice-title">${title}</p><p class="media-notice-detail">${detail}</p><div class="media-notice-actions">${action}<button type="button" class="dialog-btn" data-media-action="download">${PopIcons.icon("cloud-download")}<span>ダウンロード</span></button></div></div>`;
+    view.innerHTML = `<div class="media-notice" role="status"><span class="media-notice-icon" aria-hidden="true">${PopIcons.icon(broken ? "file-media" : "file-binary")}</span><p class="media-notice-title">${title}</p><p class="media-notice-detail">${detail}</p><div class="media-notice-actions">${action}<button type="button" class="dialog-btn" data-media-action="download">${PopIcons.icon("cloud-download")}<span>${L("ダウンロード", "Download")}</span></button></div></div>`;
     view.querySelector("[data-media-action=\"replace\"]")?.addEventListener("click", () => replaceWithUpload(path));
     view.querySelector("[data-media-action=\"download\"]").addEventListener("click", () => downloadFile(path));
-    setViewerStatus(broken ? "画像" : "バイナリ", size);
+    setViewerStatus(broken ? L("画像", "Image") : L("バイナリ", "Binary"), size);
   }
 
   let editing = null;
@@ -3014,7 +3025,7 @@ doubled >> Display.`;
     elements.editorTabs.innerHTML = openTabs.map((path) => {
       const on = path === activeFile;
       const hint = counts[baseOf(path)] > 1 && parentOf(path) ? `<small>${escapeHtml(parentOf(path))}</small>` : "";
-      return `<div class="etab${on ? " active" : ""}" role="tab" aria-selected="${on}" draggable="true" title="${escapeHtml(path)}" data-tab="${escapeHtml(path)}"><span class="etab-name">${escapeHtml(baseOf(path))}</span>${hint}<button type="button" class="etab-close" data-close="${escapeHtml(path)}" aria-label="${escapeHtml(baseOf(path))} を閉じる">${PopIcons.icon("close")}</button></div>`;
+      return `<div class="etab${on ? " active" : ""}" role="tab" aria-selected="${on}" draggable="true" title="${escapeHtml(path)}" data-tab="${escapeHtml(path)}"><span class="etab-name">${escapeHtml(baseOf(path))}</span>${hint}<button type="button" class="etab-close" data-close="${escapeHtml(path)}" aria-label="${escapeHtml(L(`${baseOf(path)} を閉じる`, `Close ${baseOf(path)}`))}">${PopIcons.icon("close")}</button></div>`;
     }).join("");
     renderBreadcrumbs();
     elements.editorTabs.querySelector(".etab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -3023,7 +3034,7 @@ doubled >> Display.`;
 
   function editRow(depth, kind, value) {
     const icon = kind === "folder" ? "folder" : fileIconName(value || "a.pop");
-    return `<li class="file-row editing" role="none"><div class="file-item editing" style="--depth:${depth}">${"<span class=\"indent\"></span>".repeat(depth)}<span class="twistie" aria-hidden="true">${kind === "folder" ? PopIcons.icon("chevron-right") : ""}</span><span class="ci" aria-hidden="true">${PopIcons.icon(icon)}</span><input class="file-name-input" type="text" spellcheck="false" autocomplete="off" aria-label="名前" value="${escapeHtml(value)}"></div><p class="file-name-error" hidden></p></li>`;
+    return `<li class="file-row editing" role="none"><div class="file-item editing" style="--depth:${depth}">${"<span class=\"indent\"></span>".repeat(depth)}<span class="twistie" aria-hidden="true">${kind === "folder" ? PopIcons.icon("chevron-right") : ""}</span><span class="ci" aria-hidden="true">${PopIcons.icon(icon)}</span><input class="file-name-input" type="text" spellcheck="false" autocomplete="off" aria-label="${L("名前", "Name")}" value="${escapeHtml(value)}"></div><p class="file-name-error" hidden></p></li>`;
   }
 
   function renderExplorer() {
@@ -3055,7 +3066,7 @@ doubled >> Display.`;
     };
     walk("", 0);
     html.push(`<li class="file-sep" role="none" aria-hidden="true"></li>`);
-    html.push(`<li class="file-row" role="none"><button type="button" role="treeitem" class="file-item virtual${activeFile === SPEC_FILE ? " active" : ""}${selected === SPEC_FILE ? " selected" : ""}" style="--depth:0" data-spec="1" tabindex="${selected === SPEC_FILE ? 0 : -1}"><span class="twistie" aria-hidden="true"></span><span class="ci" aria-hidden="true">${PopIcons.icon("markdown")}</span><span class="file-name">${SPEC_FILE}</span><span class="file-badge">読み取り専用</span></button></li>`);
+    html.push(`<li class="file-row" role="none"><button type="button" role="treeitem" class="file-item virtual${activeFile === SPEC_FILE ? " active" : ""}${selected === SPEC_FILE ? " selected" : ""}" style="--depth:0" data-spec="1" tabindex="${selected === SPEC_FILE ? 0 : -1}"><span class="twistie" aria-hidden="true"></span><span class="ci" aria-hidden="true">${PopIcons.icon("markdown")}</span><span class="file-name">${SPEC_FILE}</span><span class="file-badge">${L("読み取り専用", "Read-only (JA)")}</span></button></li>`);
     elements.fileList.innerHTML = html.join("");
     if (!elements.fileList.querySelector("[tabindex=\"0\"]")) elements.fileList.querySelector(".file-item")?.setAttribute("tabindex", "0");
     renderTabs();
@@ -3096,13 +3107,13 @@ doubled >> Display.`;
   }
 
   function nameProblem(name) {
-    if (!name) return editing && editing.mode === "rename" ? "名前を入れてください" : "";
-    if (/[\\/:*?"<>|]/.test(name)) return "使えない文字があります";
-    if (name === "." || name === "..") return "この名前は使えません";
+    if (!name) return editing && editing.mode === "rename" ? L("名前を入れてください", "Enter a name") : "";
+    if (/[\\/:*?"<>|]/.test(name)) return L("使えない文字があります", "The name has a character that can't be used");
+    if (name === "." || name === "..") return L("この名前は使えません", "This name can't be used");
     const parent = editing.mode === "rename" ? parentOf(editing.path) : editing.parent;
     const path = joinPath(parent, editing.mode === "newfile" && !name.includes(".") ? `${name}.pop` : name);
     if (editing.mode === "rename" && path === editing.path) return "";
-    if (files[path] !== undefined || allFolders().includes(path)) return `「${baseOf(path)}」はもうあります`;
+    if (files[path] !== undefined || allFolders().includes(path)) return L(`「${baseOf(path)}」はもうあります`, `"${baseOf(path)}" already exists`);
     return "";
   }
 
@@ -3241,7 +3252,7 @@ doubled >> Display.`;
   async function openSpec() {
     track("pc_spec");
     if (!specText) await loadSpecification();
-    if (!specText) { showToast("仕様書を読み込めませんでした"); return; }
+    if (!specText) { showToast(L("仕様書を読み込めませんでした", "Could not load the specification")); return; }
     openFile(SPEC_FILE);
   }
 
@@ -3334,8 +3345,8 @@ doubled >> Display.`;
 
   function relocate(from, next) {
     if (from === next) { renderExplorer(); return false; }
-    if (next.startsWith(`${from}/`)) { showToast("フォルダーを、その中へは移せません"); renderExplorer(); return false; }
-    if (files[next] !== undefined || allFolders().includes(next)) { showToast(`「${baseOf(next)}」はもうあります`); renderExplorer(); return false; }
+    if (next.startsWith(`${from}/`)) { showToast(L("フォルダーを、その中へは移せません", "A folder can't be moved into itself")); renderExplorer(); return false; }
+    if (files[next] !== undefined || allFolders().includes(next)) { showToast(L(`「${baseOf(next)}」はもうあります`, `"${baseOf(next)}" already exists`)); renderExplorer(); return false; }
     if (editorOwnsFile()) files[activeFile] = getSource();
     const remap = (path) => (path === from ? next : path.startsWith(`${from}/`) ? next + path.slice(from.length) : path);
     if (isFolder(from)) {
@@ -3369,7 +3380,7 @@ doubled >> Display.`;
   function duplicatePath(path = selected) {
     if (!path || path === SPEC_FILE || isFolder(path)) return;
     if (path === activeFile && editorOwnsFile()) files[path] = getSource();
-    const copy = uniquePath(joinPath(parentOf(path), baseOf(path).replace(/(\.[^.]+)?$/, " のコピー$1")));
+    const copy = uniquePath(joinPath(parentOf(path), baseOf(path).replace(/(\.[^.]+)?$/, L(" のコピー$1", " copy$1"))));
     files[copy] = files[path];
     selected = copy;
     persistFiles();
@@ -3386,9 +3397,9 @@ doubled >> Display.`;
     if (!path || path === SPEC_FILE) return;
     const folder = isFolder(path);
     const ok = await askConfirm(
-      folder ? `フォルダー「${baseOf(path)}」と、その中身を削除しますか？` : `「${baseOf(path)}」を削除しますか？`,
-      "このブラウザーの中だけのファイルです。削除すると元に戻せません",
-      "削除",
+      folder ? L(`フォルダー「${baseOf(path)}」と、その中身を削除しますか？`, `Delete the folder "${baseOf(path)}" and everything in it?`) : L(`「${baseOf(path)}」を削除しますか？`, `Delete "${baseOf(path)}"?`),
+      L("このブラウザーの中だけのファイルです。削除すると元に戻せません", "This file lives only in this browser. Deleting it can't be undone"),
+      L("削除", "Delete"),
     );
     if (!ok) return;
     if (editorOwnsFile()) files[activeFile] = getSource();
@@ -3408,7 +3419,7 @@ doubled >> Display.`;
     persistFiles();
     renderExplorer();
     focusSelectedItem();
-    showToast(folder ? "フォルダーを削除しました" : "ファイルを削除しました");
+    showToast(folder ? L("フォルダーを削除しました", "Folder deleted") : L("ファイルを削除しました", "File deleted"));
   }
 
   async function uploadFiles(fileList, folder = targetFolder()) {
@@ -3427,7 +3438,7 @@ doubled >> Display.`;
   }
 
   function downloadFile(path = activeFile) {
-    if (isFolder(path)) { showToast("フォルダーはダウンロードできません"); return; }
+    if (isFolder(path)) { showToast(L("フォルダーはダウンロードできません", "Folders can't be downloaded")); return; }
     const content = path === SPEC_FILE ? specText : path === activeFile && editorOwnsFile() ? getSource() : files[path];
     const blob = fileBlob(path, content ?? "");
     const link = document.createElement("a");
@@ -3435,7 +3446,7 @@ doubled >> Display.`;
     link.download = baseOf(path);
     link.click();
     URL.revokeObjectURL(link.href);
-    showToast(`${baseOf(path)} をダウンロードしました`);
+    showToast(L(`${baseOf(path)} をダウンロードしました`, `Downloaded ${baseOf(path)}`));
   }
 
   function toggleFolder(path, open) {
@@ -3610,14 +3621,14 @@ doubled >> Display.`;
     link.download = activeFile;
     link.click();
     URL.revokeObjectURL(link.href);
-    showToast(`${activeFile} を保存しました`);
+    showToast(L(`${activeFile} を保存しました`, `Saved ${activeFile}`));
   }
 
   async function loadFile(file) {
     if (!file) return;
     if (viewerActive && activeFile !== SPEC_FILE) { await uploadFiles([file], parentOf(activeFile)); return; }
     setSource(await file.text());
-    showToast(`${file.name} を読み込みました`);
+    showToast(L(`${file.name} を読み込みました`, `Opened ${file.name}`));
   }
 
   async function shareSource() {
@@ -3625,7 +3636,7 @@ doubled >> Display.`;
     const url = new URL(location.href);
     url.hash = `code=${encodeSource(getSource())}`;
     history.replaceState(null, "", url);
-    await copyText(url.href, "共有 URL をコピーしました");
+    await copyText(url.href, L("共有 URL をコピーしました", "Share link copied"));
   }
 
   function changeFont(delta) {
@@ -3636,16 +3647,16 @@ doubled >> Display.`;
     if (editor) editor.setOption("fontSize", next);
     else elements.editorFallback.style.fontSize = `${next}px`;
     localStorage.setItem(STORAGE.fontSize, String(next));
-    showToast(`文字サイズ: ${next}px`);
+    showToast(L(`文字サイズ: ${next}px`, `Font size: ${next}px`));
   }
 
   const THEMES = {
     popcorn: { label: "PopCorn", dark: false, color: "#ffd23f", pixel: true },
-    "popcorn-night": { label: "PopCorn ナイト", dark: true, color: "#172654", pixel: true },
-    "popcorn-xinxin": { label: "芯芯", dark: false, color: "#f5a21f", pixel: true },
-    kao: { label: "かお", dark: false, color: "#ffffff" },
-    dark: { label: "ダーク", dark: true, color: "#181818" },
-    light: { label: "ライト", dark: false, color: "#f8f8f8" },
+    "popcorn-night": { label: L("PopCorn ナイト", "PopCorn Night"), dark: true, color: "#172654", pixel: true },
+    "popcorn-xinxin": { label: L("芯芯", "Xinxin"), dark: false, color: "#f5a21f", pixel: true },
+    kao: { label: L("かお", "Kao"), dark: false, color: "#ffffff" },
+    dark: { label: L("ダーク", "Dark"), dark: true, color: "#181818" },
+    light: { label: L("ライト", "Light"), dark: false, color: "#f8f8f8" },
   };
 
   function updateAceTheme() {
@@ -3779,7 +3790,7 @@ doubled >> Display.`;
     elements.closeAllTabsButton?.addEventListener("click", () => closeTabs(() => false));
     elements.formatButton.addEventListener("click", formatSource);
     elements.copyCodeButton.addEventListener("click", () =>
-      copyText(getSource(), "コードをコピーしました"));
+      copyText(getSource(), L("コードをコピーしました", "Code copied")));
     elements.downloadButton.addEventListener("click", downloadSource);
     bindExplorer();
     elements.explorerTab.addEventListener("click", () => switchSidePanel("explorer"));
@@ -3882,7 +3893,7 @@ doubled >> Display.`;
         diagnostics: elements.diagnosticsPanel,
         ast: elements.astPanel,
       };
-      copyText(panels[currentResultTab].textContent, "表示内容をコピーしました");
+      copyText(panels[currentResultTab].textContent, L("表示内容をコピーしました", "Output copied"));
     });
     elements.terminalInputForm.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -3890,7 +3901,7 @@ doubled >> Display.`;
       const value = elements.terminalInput.value;
       appendOutput(`${elements.terminalPrompt.textContent}${value}`);
       worker.postMessage({ type: "input-result", id: currentInputId, value });
-      setRunFeedback("running", "実行中…");
+      setRunFeedback("running", L("実行中…", "Running…"));
       currentInputId = null;
       elements.terminalInput.value = "";
       elements.terminalInputForm.hidden = true;
@@ -3963,8 +3974,8 @@ doubled >> Display.`;
     download: downloadFile,
     upload: () => elements.uploadInput.click(),
     openLocal: () => elements.fileInput.click(),
-    copyPath: (path) => copyText(path, "パスをコピーしました"),
-    copyCode: () => copyText(getSource(), "コードをコピーしました"),
+    copyPath: (path) => copyText(path, L("パスをコピーしました", "Path copied")),
+    copyCode: () => copyText(getSource(), L("コードをコピーしました", "Code copied")),
     share: shareSource,
     run: startRun,
     stop: stopRun,
@@ -3981,7 +3992,7 @@ doubled >> Display.`;
     goToLine: goToSourceLine,
     examples: () => examples,
     openSample,
-    save: () => { clearTimeout(saveTimer); persistFiles(); setDirty(false); elements.saveStatus.textContent = "保存しました"; showToast(`${baseOf(activeFile)} を保存しました`); },
+    save: () => { clearTimeout(saveTimer); persistFiles(); setDirty(false); elements.saveStatus.textContent = L("保存しました", "Saved"); showToast(L(`${baseOf(activeFile)} を保存しました`, `Saved ${baseOf(activeFile)}`)); },
     downloadSource,
     toast: showToast,
   };

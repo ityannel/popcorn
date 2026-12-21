@@ -27,7 +27,7 @@ PATHS = [
     ),
     ('href="lp/', 'href="../lp/'),
     ('src="lp/', 'src="../lp/'),
-    ('href="playground/"', 'href="../playground/"'),
+    # The English page links to the English Playground (en/playground/).
     ('href="favicon.png"', 'href="../favicon.png"'),
     ('  <script src="popcorn-localization.js"></script>\n', ""),
     ('<script src="../lp/data.js"></script>', '<script src="../lp/data.js"></script>\n  <script src="../lp/data.en.js"></script>'),
