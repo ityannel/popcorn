@@ -42,6 +42,12 @@ assert.deepStrictEqual(missing, [], `色分けにない標準関数: ${missing.j
 const notIn = grammar.repository.operators.patterns.find(pattern => pattern.match.includes("not\\s+in"));
 assert.ok(notIn && new RegExp(notIn.match).test("@ not in xs"));
 
+// `~/` などは 1 つの演算子。`~` のうしろの `//` はコメント
+const arithmetic = grammar.repository.operators.patterns.find(pattern => pattern.name.includes("arithmetic"));
+for (const [code, expected] of [["a ~/ b", "~/"], ["a ~^ b", "~^"], ["~x", "~"], ["~// c", "~"]]) {
+    assert.strictEqual(new RegExp(arithmetic.match).exec(code)[0], expected, code);
+}
+
 console.log("Grammar tests passed.");
 
 // Enter の字下げ: 行末の `:` で 1 段下げる（Playground の nextLineIndent と同じ判定）

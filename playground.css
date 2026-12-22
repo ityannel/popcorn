@@ -219,7 +219,7 @@ body.lesson-open .workspace {
 
 .side-panel { min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 10px; }
 .search-box { display: block; margin-bottom: 9px; }
-.search-box input, .terminal-input input {
+.search-box input {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 11px;
@@ -1185,7 +1185,6 @@ body.lesson-open .workspace {
   white-space: pre-wrap;
   word-break: break-word;
 }
-.result-body.input-active .result-panel { padding-bottom: 58px; }
 [data-theme="light"] .result-panel { background: #f8fbff; color: #102344; }
 .result-panel.error { color: var(--danger); }
 .result-value { color: #70a7ff; font-weight: 800; }
@@ -1193,63 +1192,40 @@ body.lesson-open .workspace {
 .muted { color: var(--muted); }
 .count { display: inline-grid; min-width: 16px; place-items: center; margin-left: 3px; padding: 1px 4px; border-radius: 999px; background: var(--panel-2); font-size: 9px; }
 
-.terminal-input {
-  position: absolute;
-  z-index: 3;
-  right: 10px;
-  bottom: 9px;
-  left: 10px;
+/* ターミナル（コマンドライン）。ログのすぐ下に入力の行を置く */
+.terminal-panel { cursor: text; white-space: normal; }
+.terminal-log { margin: 0; font: inherit; white-space: pre-wrap; word-break: break-word; }
+.terminal-log:empty { display: none; }
+.terminal-log > span { display: block; min-height: 1.65em; }
+.terminal-log .term-command { color: #8fb8ff; font-weight: 700; }
+.terminal-log .term-error { color: var(--danger); }
+.terminal-log .term-note { color: var(--muted); }
+.command-line {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 9px;
-  border: 1px solid rgb(112 167 255 / 48%);
-  border-radius: 10px;
-  background: rgb(10 24 52 / 96%);
-  box-shadow: 0 8px 22px rgb(2 9 24 / 28%);
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 7px;
 }
-.terminal-input[hidden] { display: none; }
-.terminal-input label {
-  max-width: 190px;
-  overflow: hidden;
-  color: #8fb8ff;
-  font: 700 12px ui-monospace, SFMono-Regular, Consolas, monospace;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.command-line label {
+  color: var(--accent-2);
+  font-weight: 800;
+  white-space: pre;
 }
-.terminal-input label::before { content: "› "; color: var(--accent-2); }
-.terminal-input input {
+.command-line input {
   min-width: 0;
-  padding: 3px 2px;
+  padding: 0;
   border: 0;
-  border-radius: 0;
   outline: 0;
   background: transparent;
-  color: #f4f8ff;
-  font: 12px ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: inherit;
+  font: inherit;
   caret-color: var(--accent-2);
 }
-.terminal-input button {
-  width: 28px;
-  height: 26px;
-  border: 0;
-  border-radius: 7px;
-  background: rgb(51 119 255 / 20%);
-  color: #a9c8ff;
-  font: 800 15px/1 ui-monospace, monospace;
-}
-.terminal-input button:hover {
-  background: var(--accent);
-  color: white;
-}
-[data-theme="light"] .terminal-input {
-  border-color: rgb(51 119 255 / 38%);
-  background: rgb(248 251 255 / 97%);
-  box-shadow: 0 8px 22px rgb(35 78 150 / 14%);
-}
-[data-theme="light"] .terminal-input input { color: #102344; }
-[data-theme="light"] .terminal-input label { color: #285eb8; }
+#commandInput:focus-visible { outline: none; }
+.command-line input::placeholder { color: var(--muted); opacity: .7; }
+.command-line input:disabled { opacity: .5; }
+[data-theme="light"] .terminal-log .term-command { color: var(--accent); }
+
 .run-meta span:nth-child(2) { margin-left: auto; }
 
 .toast {
@@ -1313,6 +1289,20 @@ body.lesson-open .workspace {
 .caption-tip.visible {
   opacity: 1;
   transform: none;
+}
+/* エディタで自分の関数に乗せたときの説明 */
+.caption-tip.code-tip {
+  max-width: min(420px, calc(100vw - 16px));
+  white-space: pre-wrap;
+}
+.code-tip-signature {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+.code-tip-doc {
+  margin-top: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
   .caption-tip { transition: none; }

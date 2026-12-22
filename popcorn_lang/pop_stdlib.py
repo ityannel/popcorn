@@ -931,7 +931,7 @@ def builtin_Sha256(current, env, evaluator):
     return hashlib.sha256(_text(current, "Sha256", "Str").encode("utf-8")).hexdigest()
 
 
-@std(D, "Uuid", "入力は使いません", "ランダムな UUID（`xxxxxxxx-xxxx-…` の `Str`）を返します。外部効果あり（毎回ちがう）。", "文字列", [("null >> Uuid >> Length.", 36)])
+@std(D, "Uuid", "入力は使いません", "ランダムな UUID（`xxxxxxxx-xxxx-…` の `Str`）を返します。外部効果あり（毎回ちがう）。", "文字列", [("Uuid >> Length.", 36)])
 def builtin_Uuid(current, env, evaluator):
     return str(uuid.uuid4())
 

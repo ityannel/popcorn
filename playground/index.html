@@ -31,6 +31,8 @@
   <meta name="twitter:image" content="https://popcorn.itya.site/popcorn-ogp.png?v=3">
   <meta name="twitter:image:alt" content="PopCorn 1">
   <title>PopCorn Playground</title>
+  <link rel="alternate" hreflang="ja" href="https://popcorn.itya.site/playground/">
+  <link rel="alternate" hreflang="en" href="https://popcorn.itya.site/en/playground/">
   <link rel="canonical" href="https://popcorn.itya.site/playground/">
   <link rel="icon" type="image/png" href="../favicon.png">
   <link rel="apple-touch-icon" href="../favicon.png">
@@ -296,7 +298,7 @@
       <div class="tool-menu-popover">
       <button id="formatButton" class="button mobile-only" type="button"><span class="ci" data-icon="wand" aria-hidden="true"></span> 整形</button>
       <button id="copyCodeButton" class="button" type="button"><span class="ci" data-icon="copy" aria-hidden="true"></span> コピー</button>
-      <button id="downloadButton" class="button" type="button"><span class="ci" data-icon="save" aria-hidden="true"></span> 保存</button>
+      <button id="downloadButton" class="button" type="button"><span class="ci" data-icon="cloud-download" aria-hidden="true"></span> ダウンロード</button>
       <button id="loadFileButton" class="button" type="button"><span class="ci" data-icon="folder-opened" aria-hidden="true"></span> 読み込む</button>
       <input id="fileInput" class="sr-only" type="file" accept=".pop,.popcorn,text/plain">
       <button id="shareButton" class="button" type="button"><span class="ci" data-icon="share" aria-hidden="true"></span> 共有</button>
@@ -317,6 +319,8 @@
       <button id="themeButton" class="button" type="button"><span class="ci" data-icon="color-mode" aria-hidden="true"></span> テーマを選ぶ</button>
       </div>
       </details>
+          <button id="saveFileButton" class="icon-btn" type="button" title="保存（Ctrl+S）" aria-label="保存（Ctrl+S）" disabled><span class="ci" data-icon="save" aria-hidden="true"></span></button>
+          <button id="closeAllTabsButton" class="icon-btn" type="button" title="タブをすべて閉じる" aria-label="タブをすべて閉じる"><span class="ci" data-icon="close-all" aria-hidden="true"></span></button>
           <button id="stopButton" class="icon-btn danger" type="button" title="停止" aria-label="停止" disabled><span class="ci" data-icon="debug-stop" aria-hidden="true"></span></button>
           <button id="runButton" class="icon-btn run" type="button" title="実行（Ctrl+Enter）" disabled><span class="ci" data-icon="play" aria-hidden="true"></span><span class="run-label">実行</span></button>
         </div>
@@ -364,14 +368,15 @@
         </div>
       </div>
       <div id="resultBody" class="result-body">
-        <pre id="outputPanel" class="result-panel" role="tabpanel" aria-labelledby="outputTab" tabindex="0"><span class="muted">実行結果はここに表示されます。</span></pre>
         <div id="diagnosticsPanel" class="result-panel diagnostics-panel" role="tabpanel" aria-labelledby="diagnosticsTab" tabindex="0" hidden>構文上の問題はありません。</div>
+        <div id="outputPanel" class="result-panel terminal-panel" role="tabpanel" aria-labelledby="outputTab" tabindex="-1">
+          <pre id="terminalLog" class="terminal-log" aria-live="polite"></pre>
+          <form id="commandForm" class="command-line">
+            <label id="commandPrompt" for="commandInput">$</label>
+            <input id="commandInput" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="コマンド" placeholder="popcorn ファイル 引数…">
+          </form>
+        </div>
         <pre id="astPanel" class="result-panel" role="tabpanel" aria-labelledby="astTab" tabindex="0" hidden>実行後に構文木を表示します。</pre>
-        <form id="terminalInputForm" class="terminal-input" hidden>
-          <label id="terminalPrompt" for="terminalInput">入力</label>
-          <input id="terminalInput" autocomplete="off" spellcheck="false">
-          <button type="submit" aria-label="入力を送信" title="Enterで送信">↵</button>
-        </form>
       </div>
     </section>
   </main>
@@ -387,7 +392,7 @@
     <div class="status-right">
       <button id="cursorStatus" class="status-item" type="button" title="行へ移動">行 1, 列 1</button>
       <span id="characterStatus" class="status-item">0 文字</span>
-      <span id="saveStatus" class="status-item">自動保存</span>
+      <span id="saveStatus" class="status-item">保存済み</span>
       <span class="status-item">UTF-8</span>
       <button id="statusTheme" class="status-item" type="button" title="テーマを選ぶ"><span class="px" data-px="palette" aria-hidden="true"></span><span id="statusThemeName">PopCorn</span></button>
     </div>

@@ -2,6 +2,10 @@
   "use strict";
 
   const APP_ROOT = new URL(".", document.currentScript?.src || location.href);
+  // 英語版（/en/playground/）は <html lang="en">。画面の言葉は L(日本語, 英語) で選ぶ。
+  const EN = document.documentElement.lang === "en";
+  const L = (ja, en) => (EN ? en : ja);
+  let userFunctionNames = new Set();
 
   const track = (name, v) => {
     try { window.itya?.track(name, v === undefined ? undefined : { v: String(v).slice(0, 60) }); } catch { }
@@ -22,7 +26,10 @@
     sidebarWidth: "popcorn.playground.sidebarWidth.v1",
     resultHeight: "popcorn.playground.panelHeight.v1",
     mobileResultHeight: "popcorn.playground.mobileResultHeight.v1",
+    // 秘密の値（API キーなど）。ファイルとは別にしまうので，共有リンク・ダウンロード・ZIP には入らない。
+    secrets: "popcorn.playground.secrets.v1",
   };
+  const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
   const FALLBACK_SOURCE = `[1, 2, 3, 4] >> Map as value:
     value * 2.
 >> doubled.
@@ -40,7 +47,7 @@ doubled >> Display.`;
 
   const elements = Object.fromEntries(
     [
-      "runtimeStatus", "appStatus", "runButton", "stopButton",
+      "runtimeStatus", "appStatus", "runButton", "stopButton", "closeAllTabsButton", "saveFileButton",
       "runFeedback",
       "formatButton", "copyCodeButton", "downloadButton", "fileInput",
       "loadFileButton", "shareButton", "decreaseFontButton", "increaseFontButton",
@@ -61,8 +68,8 @@ doubled >> Display.`;
       "aiLessonButton", "advanceLessonButton",
       "editor", "editorFallback", "saveStatus", "cursorStatus",
       "characterStatus", "outputPanel", "diagnosticsPanel", "astPanel",
-      "diagnosticCount", "copyResultButton", "resultBody", "terminalInputForm",
-      "terminalPrompt", "terminalInput", "runState", "runTime", "toast",
+      "diagnosticCount", "copyResultButton", "resultBody", "runState", "runTime", "toast",
+      "terminalLog", "commandForm", "commandPrompt", "commandInput",
     ].map((id) => [id, document.getElementById(id)]),
   );
 
@@ -79,6 +86,8 @@ doubled >> Display.`;
   let latestAnalysis = 0;
   let currentAst = null;
   let currentInputId = null;
+  // "shell"（popcorn コマンドを打つ）か "repl"（PopCorn の文を 1 つずつ打つ）
+  let terminalMode = "shell";
   let toastTimer = null;
   let examples = [];
   let galleryLoaded = false;
@@ -193,8 +202,19 @@ doubled >> Display.`;
       const PopCornHighlightRules = function PopCornHighlightRules() {
         this.$rules = {
           start: [
+            {
+              // `//:` の下の、それより深く字下げした行（と空行）は、まとめてコメント
+              regex: "^[ \\t]*\\/\\/:.*$",
+              onMatch(value) {
+                const indent = Math.min(/^[ \t]*/.exec(value)[0].length, 80);
+                this.next = `blockComment${indent}`;
+                return "comment";
+              },
+            },
             { token: "comment", regex: "\\/\\/.*$" },
-            { token: "string", regex: '"(?:\\\\.|[^"\\\\])*"|\\\'(?:\\\\.|[^\\\'\\\\])*\\\'|`[^`\\n]*`' },
+            // "…" は補間あり：中の {式} はコードとして色分けする（下の qqstring と interpolation の状態）
+            { token: "string", regex: '"', next: "qqstring" },
+            { token: "string", regex: '\\\'(?:\\\\.|[^\\\'\\\\])*\\\'|`[^`\\n]*`' },
             {
               token: ["keyword.operator", "text", "variable.assignment.final"],
               regex: "(>\\??>)(\\s*)(\\(\\s*[a-z_][a-zA-Z0-9_]*\\s*(?:,\\s*[a-z_][a-zA-Z0-9_]*\\s*)+\\))(?=\\s*\\.\\s*(?://.*)?$)",
@@ -204,14 +224,48 @@ doubled >> Display.`;
               regex: "(>\\??>)(\\s*)([a-z_][a-zA-Z0-9_]*)(?=\\s*(?:\\[[^\\]\\r\\n]*\\]\\s*)*\\.\\s*(?://.*)?$)",
             },
             { token: "constant.language", regex: "\\b(?:true|false|null)\\b" },
+            // `pop Name` の Name は、関数を定義する名前
+            { token: ["keyword.control", "text", "entity.name.function"], regex: "\\b(pop)(\\s+)([A-Z][A-Za-z0-9_]*)\\b" },
             { token: "keyword.control", regex: "\\b(?:pop|when|else|as|and|or|not|in)\\b" },
-            { token: "support.function", regex: "\\b[A-Z][A-Za-z0-9_]*\\b" },
+            {
+              // 自分で定義した関数（今のファイルの `pop` の名前）は、標準の関数と見分ける
+              regex: "\\b[A-Z][A-Za-z0-9_]*\\b",
+              onMatch(value) {
+                return userFunctionNames.has(value) ? "support.function.user" : "support.function";
+              },
+            },
             { token: "variable.language", regex: "@" },
+            // 式の途中で使う変数（最終代入先と同じ系統の色を薄く）
+            { token: "variable.other", regex: "\\b[a-z_][A-Za-z0-9_]*\\b" },
             { token: "constant.numeric", regex: "\\b\\d+(?:\\.\\d+)?\\b" },
-            { token: "keyword.operator", regex: ">[?!]?>|::|==|!=|>=|<=|[+\\-*\\/%^><]" },
+            { token: "keyword.operator", regex: ">[?!]?>|::|==|!=|>=|<=|~(?!\\/\\/)[+\\-*\\/%^]|[+\\-*\\/%^><~]" },
             { token: "punctuation.operator", regex: "[.():,\\[\\]{}]" },
           ],
         };
+        this.$rules.qqstring = [
+          { token: "constant.language.escape", regex: "\\\\." },
+          { token: "string", regex: "\\{\\{|\\}\\}" },
+          { token: "string.interpolation", regex: "\\{", next: "interpolation" },
+          { token: "string", regex: '"', next: "start" },
+          { token: "string", regex: '[^"\\\\{}]+' },
+          { token: "string", regex: "$", next: "start" },
+          { defaultToken: "string" },
+        ];
+        // {式} の中：コードと同じ規則（コメント・"…"・最終代入先は除く）。`}` で文字列へ戻る
+        this.$rules.interpolation = [
+          { token: "string.interpolation", regex: "\\}", next: "qqstring" },
+          { token: "string", regex: '"(?:\\\\.|[^"\\\\])*"' },
+          { token: "string", regex: '\\\'(?:\\\\.|[^\\\'\\\\])*\\\'|`[^`\\n]*`' },
+          { token: "keyword.operator", regex: ":(?=\\s*\\d+\\s*\\})" },
+          ...this.$rules.start.filter((rule) => !rule.next && !String(rule.token).includes("comment") && !String(rule.token).includes("string") && !String(rule.token).includes("assignment")),
+          { token: "text", regex: "$", next: "start" },
+        ];
+        for (let indent = 0; indent <= 80; indent += 1) {
+          this.$rules[`blockComment${indent}`] = [
+            { token: "comment", regex: `^(?:[ \\t]{${indent + 1}}.*|[ \\t]*)$`, next: `blockComment${indent}` },
+            { token: "text", regex: "(?=.)", next: "start" },
+          ];
+        }
         this.normalizeRules();
       };
       oop.inherits(PopCornHighlightRules, TextHighlightRules);
@@ -288,6 +342,8 @@ doubled >> Display.`;
     editor.session.on("change", onSourceChanged);
     editor.selection.on("changeCursor", updateEditorStatus);
     updateAceTheme();
+    setupFunctionHover();
+    installCompleter([]);
   }
 
   function getSource() {
@@ -388,7 +444,7 @@ doubled >> Display.`;
       return;
     }
     syncLayoutPresetButtons(preset);
-    announce(`「${preset === "focus" ? "集中" : preset === "try" ? "試す" : "学ぶ"}」レイアウトにしました`);
+    announce(L(`「${preset === "focus" ? "集中" : preset === "try" ? "試す" : "学ぶ"}」レイアウトにしました`, `Layout: ${preset === "focus" ? "Focus" : preset === "try" ? "Try" : "Learn"}`));
     closeToolMenu();
   }
 
@@ -412,7 +468,7 @@ doubled >> Display.`;
     elements.toggleSidebarButton?.setAttribute("aria-pressed", String(sidebarCollapsed));
     elements.toggleSidebarButton?.setAttribute(
       "aria-label",
-      sidebarCollapsed ? "サンプル棚を開く" : "サンプル棚を閉じる",
+      sidebarCollapsed ? L("サンプル棚を開く", "Open the sidebar") : L("サンプル棚を閉じる", "Close the sidebar"),
     );
     if (persist) {
       localStorage.setItem(
@@ -430,7 +486,7 @@ doubled >> Display.`;
     elements.toggleResultButton?.setAttribute("aria-pressed", String(resultCollapsed));
     elements.toggleResultButton?.setAttribute(
       "aria-label",
-      resultCollapsed ? "結果棚を開く" : "結果棚を閉じる",
+      resultCollapsed ? L("結果棚を開く", "Open the panel") : L("結果棚を閉じる", "Close the panel"),
     );
     if (persist) {
       localStorage.setItem(
@@ -468,7 +524,7 @@ doubled >> Display.`;
     elements.resultDrawerHandle?.setAttribute("aria-expanded", String(mobileResultExpanded));
     elements.resultDrawerHandle?.setAttribute(
       "aria-label",
-      mobileResultExpanded ? "結果棚を小さくする" : "結果棚を広げる",
+      mobileResultExpanded ? L("結果棚を小さくする", "Shrink the panel") : L("結果棚を広げる", "Expand the panel"),
     );
     applyMobilePaneState();
   }
@@ -478,7 +534,7 @@ doubled >> Display.`;
     mobileResultExpanded = false;
     document.body.classList.remove("mobile-result-open", "mobile-result-expanded");
     elements.resultDrawerHandle?.setAttribute("aria-expanded", "false");
-    elements.resultDrawerHandle?.setAttribute("aria-label", "結果棚を広げる");
+    elements.resultDrawerHandle?.setAttribute("aria-label", L("結果棚を広げる", "Expand the panel"));
     applyMobilePaneState({ focus: focusCode });
   }
 
@@ -660,30 +716,82 @@ doubled >> Display.`;
       row = lines.length - 1;
       column = lines.at(-1).length;
     }
-    elements.cursorStatus.textContent = `行 ${row + 1}, 列 ${column + 1}`;
-    elements.characterStatus.textContent = `${source.length} 文字`;
+    elements.cursorStatus.textContent = L(`行 ${row + 1}, 列 ${column + 1}`, `Ln ${row + 1}, Col ${column + 1}`);
+    elements.characterStatus.textContent = L(`${source.length} 文字`, `${source.length} chars`);
   }
 
   let quietChange = false;
 
-  function setDirty(on) {
-    const tab = [...elements.editorTabs.querySelectorAll("[data-tab]")].find((el) => el.dataset.tab === activeFile);
+  // 保存していない変更があるファイル → 最後に保存したときの中身。
+  // 自動では保存しない。Ctrl+S（保存ボタン）で保存するまで、ブラウザーに残るのは保存した中身だけ。
+  const unsaved = new Map();
+
+  function markTabDirty(path, on) {
+    const tab = [...elements.editorTabs.querySelectorAll("[data-tab]")].find((el) => el.dataset.tab === path);
     tab?.classList.toggle("dirty", on);
+    const close = tab?.querySelector(".etab-close");
+    if (close) close.dataset.tip = on ? L("保存していない変更があります（Ctrl+S で保存）", "Unsaved changes (Ctrl+S to save)") : L("閉じる", "Close");
   }
 
+  function setDirty(on) {
+    markTabDirty(activeFile, on);
+    if (elements.saveFileButton) elements.saveFileButton.disabled = !on;
+    elements.saveStatus.textContent = on ? L("未保存", "Unsaved") : L("保存済み", "Saved");
+  }
+
+  // 今のエディターの中身が、最後に保存した中身と違うかどうかで、未保存の印を付けたり外したりする
+  function trackUnsaved() {
+    if (!editorOwnsFile() || files[activeFile] === undefined) return;
+    const saved = unsaved.has(activeFile) ? unsaved.get(activeFile) : files[activeFile];
+    const now = getSource();
+    if (now === saved) unsaved.delete(activeFile);
+    else if (!unsaved.has(activeFile)) unsaved.set(activeFile, saved ?? "");
+    setDirty(unsaved.has(activeFile));
+  }
+
+  // path を保存する（今のファイルならエディターの中身を）。印を外して、ブラウザーへ書く
+  function saveFiles(paths) {
+    if (editorOwnsFile()) files[activeFile] = getSource();
+    paths.forEach((path) => unsaved.delete(path));
+    const ok = persistFiles();
+    paths.forEach((path) => markTabDirty(path, false));
+    setDirty(unsaved.has(activeFile));
+    return ok;
+  }
+
+  // 閉じる前に、保存していないファイルがあれば「保存する／保存しない／キャンセル」を聞く
+  async function confirmUnsaved(paths) {
+    if (editorOwnsFile() && files[activeFile] !== undefined) trackUnsaved();
+    const dirty = paths.filter((path) => unsaved.has(path));
+    if (!dirty.length) return true;
+    const message = dirty.length === 1
+      ? L(`「${baseOf(dirty[0])}」の変更を保存しますか？`, `Save changes to "${baseOf(dirty[0])}"?`)
+      : L(`${dirty.length} 個のファイルの変更を保存しますか？`, `Save changes to ${dirty.length} files?`);
+    const detail = L("保存しないと、変更は失われます", "Your changes will be lost if you don't save them");
+    const choice = window.PopShell?.choose
+      ? await window.PopShell.choose({ message, detail, choices: [
+        { value: "cancel", label: L("キャンセル", "Cancel") },
+        { value: "discard", label: L("保存しない", "Don't Save") },
+        { value: "save", label: L("保存する", "Save"), primary: true },
+      ] })
+      : (window.confirm(message) ? "save" : "discard");
+    if (choice === "save") { saveFiles(dirty); return true; }
+    if (choice === "discard") {
+      dirty.forEach((path) => { files[path] = unsaved.get(path); unsaved.delete(path); });
+      if (dirty.includes(activeFile) && editorOwnsFile()) setSource(files[activeFile], { markChanged: false, focus: false });
+      persistFiles();
+      return true;
+    }
+    return false;
+  }
+
+  let userFunctionTimer = 0;
   function onSourceChanged() {
     sourceChanged = true;
     updateEditorStatus();
-    clearTimeout(saveTimer);
-    if (!quietChange) {
-      elements.saveStatus.textContent = "保存中…";
-      setDirty(true);
-    }
-    saveTimer = setTimeout(() => {
-      persistFiles();
-      setDirty(false);
-      elements.saveStatus.textContent = "自動保存済み";
-    }, quietChange ? 350 : 1200);
+    clearTimeout(userFunctionTimer);
+    userFunctionTimer = setTimeout(refreshUserFunctionNames, 250);
+    trackUnsaved();
     scheduleAnalysis();
   }
 
@@ -706,15 +814,19 @@ doubled >> Display.`;
 
   function createWorker() {
     runtimeReady = false;
+    if (terminalMode === "repl") {
+      // 実行環境を作り直すと，REPL で作った変数は消える
+      setTerminalMode("shell");
+    }
     elements.runButton.disabled = true;
     elements.checkLessonButton.disabled = true;
-    setRuntimeStatus("loading", "実行環境を準備しています");
-    worker = new Worker(new URL("playground-worker.js", APP_ROOT));
+    setRuntimeStatus("loading", L("実行環境を準備しています", "Preparing the runtime"));
+    worker = new Worker(new URL(`playground-worker.js${EN ? "?lang=en" : ""}`, APP_ROOT));
     worker.addEventListener("message", handleWorkerMessage);
     worker.addEventListener("error", (event) => {
       finishRun();
-      setRuntimeStatus("error", "実行環境を開始できません");
-      showDiagnostics([event.message || "Web Worker の起動に失敗しました"]);
+      setRuntimeStatus("error", L("実行環境を開始できません", "Could not start the runtime"));
+      showDiagnostics([event.message || L("Web Worker の起動に失敗しました", "The Web Worker failed to start")]);
     });
   }
 
@@ -723,8 +835,8 @@ doubled >> Display.`;
     if (message.type === "ready") {
       runtimeReady = true;
       elements.runButton.disabled = false;
-      setRuntimeStatus("ready", "現行 Python 実装に接続済み");
-      setRunFeedback("ready", "準備完了", 1200);
+      setRuntimeStatus("ready", L("現行 Python 実装に接続済み", "Connected to the Python implementation"));
+      setRunFeedback("ready", L("準備完了", "Ready"), 1200);
       runtimeNames = [...new Set([
         ...(message.builtins ?? []),
         ...(message.specialForms ?? []),
@@ -756,28 +868,31 @@ doubled >> Display.`;
       changed.forEach((path) => { files[path] = message.files[path]; });
       if (changed.includes(activeFile) && editorOwnsFile()) setSource(files[activeFile], { markChanged: false, focus: false });
       persistFiles();
-      showToast(`保存してあった ${changed.length} 個のコードの { } ブロックを、新しい書き方（: と字下げ）に直しました`);
+      showToast(L(`保存してあった ${changed.length} 個のコードの { } ブロックを、新しい書き方（: と字下げ）に直しました`, `Rewrote the { } blocks in ${changed.length} saved files to the new style (: and indentation)`));
       return;
     }
     if (message.type === "boot-error") {
-      setRuntimeStatus("error", "実行環境の読み込みに失敗");
-      setRunFeedback("error", "準備できませんでした", 2600);
+      setRuntimeStatus("error", L("実行環境の読み込みに失敗", "Failed to load the runtime"));
+      setRunFeedback("error", L("準備できませんでした", "Not ready"), 2600);
       showDiagnostics([message.message]);
       return;
     }
     if (message.type === "stream") {
-      appendOutput(message.text, message.channel === "stderr");
+      terminalWrite(message.text, message.channel === "stderr" ? "term-error" : "");
+      return;
+    }
+    if (message.type === "command-result" || message.type === "repl-result") {
+      handleCommandResult(message);
       return;
     }
     if (message.type === "input") {
+      // Input は，出力の下のコマンドの行で受け取る
       currentInputId = message.id;
-      elements.terminalPrompt.textContent = message.prompt || "入力";
-      elements.terminalInputForm.hidden = false;
-      elements.resultBody.classList.add("input-active");
-      setRunFeedback("waiting", "入力待ち");
+      setCommandPrompt(message.prompt || L("入力", "Input"), { input: true });
+      setRunFeedback("waiting", L("入力待ち", "Waiting for input"));
       revealResult({ input: true });
       selectResultTab("output");
-      requestAnimationFrame(() => elements.terminalInput.focus());
+      focusCommandInput();
       return;
     }
     if (message.type === "analysis" && message.requestId === latestAnalysis) {
@@ -815,10 +930,10 @@ doubled >> Display.`;
       showDiagnostics(message.ok ? [] : [message.error]);
       track(message.ok ? "pc_ok" : "pc_error", message.elapsedMs < 50 ? "<50ms" : message.elapsedMs < 500 ? "<500ms" : message.elapsedMs < 3000 ? "<3s" : "3s+");
       if (message.ok) {
-        elements.runState.textContent = "完了";
+        elements.runState.textContent = L("完了", "Done");
         setRunFeedback(
           "success",
-          message.tests ? `テスト ${message.tests.total} 件すべて成功` : "できました",
+          message.tests ? L(`テスト ${message.tests.total} 件すべて成功`, `All ${message.tests.total} tests passed`) : L("できました", "Done"),
           1800,
         );
         if (message.lesson) handleLessonResult(message.lesson);
@@ -831,8 +946,8 @@ doubled >> Display.`;
         }
       } else {
         appendOutput(localizeError(message.error), true);
-        elements.runState.textContent = "エラー";
-        setRunFeedback("error", "確認が必要です", 2600);
+        elements.runState.textContent = L("エラー", "Error");
+        setRunFeedback("error", L("確認が必要です", "Check the error"), 2600);
         if (!message.tests) selectResultTab("diagnostics");
         if (activeLessonId && currentSidePanel === "lesson") {
           recordLearning("failure", activeLessonId, localizeError(message.error));
@@ -843,7 +958,7 @@ doubled >> Display.`;
         }
       }
       elements.runTime.textContent = `${message.elapsedMs ?? 0} ms`;
-      announce(message.ok ? "実行が完了しました" : "実行でエラーが見つかりました");
+      announce(message.ok ? L("実行が完了しました", "Run finished") : L("実行でエラーが見つかりました", "The run hit an error"));
       finishRun();
     }
   }
@@ -854,21 +969,176 @@ doubled >> Display.`;
       ace.require("ace/ext/language_tools");
       editor.completers = [{
         getCompletions(_editor, _session, _position, _prefix, callback) {
-          callback(null, names.map((name) => ({
-            caption: name,
-            value: name,
-            meta: /^[A-Z]/.test(name) ? "PopCorn 処理" : "予約語",
-            score: 1000,
-          })));
+          const own = userFunctionDefinitions();
+          const ownNames = new Set(own.map((definition) => definition.name));
+          callback(null, [
+            ...own.map((definition) => ({
+              caption: definition.name,
+              value: definition.name,
+              meta: L("自分の関数", "your function"),
+              docText: userFunctionDocText(definition),
+              score: 1100,
+            })),
+            ...names.filter((name) => !ownNames.has(name)).map((name) => ({
+              caption: name,
+              value: name,
+              meta: /^[A-Z]/.test(name) ? L("PopCorn 処理", "PopCorn process") : L("予約語", "keyword"),
+              score: 1000,
+            })),
+          ]);
         },
       }];
     } catch {
     }
   }
 
+  // 今のファイルにある `pop` の定義（関数の説明つき）。同じ文章なら読み直さない。
+  let userFunctionCache = { source: null, definitions: [] };
+  function userFunctionDefinitions() {
+    const source = getSource();
+    if (userFunctionCache.source !== source) {
+      const definitions = window.PopCornFormatter?.findFunctionDefinitions?.(source) || [];
+      userFunctionCache = { source, definitions };
+    }
+    return userFunctionCache.definitions;
+  }
+
+  // 色分けで「自分の関数」を見分けるための名前の集まり。定義が変わったら色分けをやり直す
+  function refreshUserFunctionNames() {
+    if (!editor) return;
+    const names = new Set(userFunctionDefinitions().map((definition) => definition.name));
+    if (names.size === userFunctionNames.size && [...names].every((name) => userFunctionNames.has(name))) return;
+    userFunctionNames = names;
+    editor.session.bgTokenizer.start(0);
+  }
+
+  function userFunctionDocText(definition) {
+    const lines = [window.PopCornFormatter.functionSignature(definition)];
+    if (definition.doc) lines.push("", definition.doc);
+    const processParams = definition.params.filter((param) => param.process).map((param) => param.name);
+    if (processParams.length) lines.push("", L(`処理引数: ${processParams.join("，")}（丸括弧の式か : のブロックで渡す）`, `Process arguments: ${processParams.join(", ")} (pass an expression in parentheses or a : block)`));
+    lines.push("", L(`${definition.line + 1} 行目で定義`, `Defined on line ${definition.line + 1}`));
+    return lines.join("\n");
+  }
+
+  // エディタの中で，自分の関数の名前にマウスを乗せると，その説明を出す。
+  function setupFunctionHover() {
+    if (!editor) return;
+    const tip = document.createElement("div");
+    tip.className = "caption-tip code-tip";
+    tip.setAttribute("role", "tooltip");
+    document.body.appendChild(tip);
+    let showTimer = 0;
+    let shownKey = "";
+
+    function hide() {
+      clearTimeout(showTimer);
+      tip.classList.remove("visible");
+      shownKey = "";
+    }
+
+    function wordAt(row, column) {
+      const line = editor.session.getLine(row);
+      const pattern = /[A-Za-z_][A-Za-z0-9_]*/g;
+      let match;
+      while ((match = pattern.exec(line))) {
+        if (column >= match.index && column < match.index + match[0].length) {
+          return { word: match[0], start: match.index };
+        }
+      }
+      return null;
+    }
+
+    function show(definition, row, start) {
+      tip.replaceChildren();
+      const signature = document.createElement("code");
+      signature.className = "code-tip-signature";
+      signature.textContent = window.PopCornFormatter.functionSignature(definition);
+      tip.appendChild(signature);
+      const body = userFunctionDocText(definition).split("\n").slice(1).join("\n").replace(/\n\n/g, "\n").trim();
+      if (body) {
+        const text = document.createElement("div");
+        text.className = "code-tip-doc";
+        text.textContent = body;
+        tip.appendChild(text);
+      }
+      tip.style.left = "0px";
+      tip.style.top = "0px";
+      tip.classList.add("visible");
+      const anchor = editor.renderer.textToScreenCoordinates(row, start);
+      const lineHeight = editor.renderer.lineHeight || 18;
+      const box = tip.getBoundingClientRect();
+      const margin = 8;
+      const left = Math.max(margin, Math.min(anchor.pageX, window.innerWidth - box.width - margin));
+      let top = anchor.pageY + lineHeight + 4;
+      if (top + box.height > window.innerHeight - margin) top = Math.max(margin, anchor.pageY - box.height - 4);
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+    }
+
+    editor.on("mousemove", (event) => {
+      const position = event.getDocumentPosition();
+      const screen = editor.renderer.textToScreenCoordinates(position.row, position.column);
+      // 行の終わりより右にマウスがあるときは出さない
+      if (event.clientX > screen.pageX + (editor.renderer.characterWidth || 8)) { hide(); return; }
+      const found = wordAt(position.row, position.column);
+      const token = found && editor.session.getTokenAt(position.row, found.start + 1);
+      if (!found || /comment|string/.test(token?.type || "")) { hide(); return; }
+      const definition = userFunctionDefinitions().find((candidate) => candidate.name === found.word);
+      if (!definition) { hide(); return; }
+      const key = `${position.row}:${found.start}:${found.word}`;
+      if (key === shownKey) return;
+      clearTimeout(showTimer);
+      tip.classList.remove("visible");
+      shownKey = key;
+      showTimer = setTimeout(() => show(definition, position.row, found.start), 300);
+    });
+    editor.container.addEventListener("mouseleave", hide);
+    editor.on("change", hide);
+    editor.container.addEventListener("wheel", hide, { passive: true });
+    editor.on("blur", hide);
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
+  }
+
+  function loadSecrets() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(STORAGE.secrets) || "{}");
+      if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {};
+      return Object.fromEntries(
+        Object.entries(stored).filter(([name, value]) => SECRET_NAME.test(name) && typeof value === "string"),
+      );
+    } catch {
+      return {};
+    }
+  }
+
+  function saveSecrets(secrets) {
+    if (Object.keys(secrets).length) localStorage.setItem(STORAGE.secrets, JSON.stringify(secrets));
+    else localStorage.removeItem(STORAGE.secrets);
+  }
+
+  function setSecret(name, value) {
+    const key = String(name || "").trim();
+    if (!SECRET_NAME.test(key)) throw new Error(L("名前は英字・数字・_ だけで，数字から始めない", "Use only letters, digits and _, and do not start with a digit"));
+    const secrets = loadSecrets();
+    secrets[key] = String(value ?? "");
+    saveSecrets(secrets);
+  }
+
+  function removeSecret(name) {
+    const secrets = loadSecrets();
+    delete secrets[name];
+    saveSecrets(secrets);
+  }
+
+  // コードに秘密の値がそのまま書かれていたら，共有やコピーで漏れる前に知らせる
+  function secretWrittenInSource(source) {
+    return Object.entries(loadSecrets()).find(([, value]) => value.length >= 6 && source.includes(value))?.[0] ?? null;
+  }
+
   function startRun() {
     if (!runtimeReady || running) return;
-    if (viewerActive) { showToast(activeFile === SPEC_FILE ? "仕様書は、実行できません" : "画像やバイナリのファイルは、実行できません"); return; }
+    if (viewerActive) { showToast(activeFile === SPEC_FILE ? L("仕様書は、実行できません", "The specification can't be run") : L("画像やバイナリのファイルは、実行できません", "Images and binary files can't be run")); return; }
     track("pc_run", currentSidePanel === "lesson" && activeLessonId ? "lesson" : String(activeFile || "").startsWith("samples/") ? "sample" : "own");
     running = true;
     document.body.classList.add("is-running");
@@ -876,24 +1146,28 @@ doubled >> Display.`;
     clearTimeout(analysisTimer);
     elements.runButton.disabled = true;
     elements.stopButton.disabled = false;
-    elements.outputPanel.classList.remove("error");
-    elements.outputPanel.textContent = "";
-    elements.runState.textContent = "実行中";
-    elements.runTime.textContent = "計測中…";
-    setRunFeedback("running", "実行中…");
+    terminalWrite(`${elements.commandPrompt.textContent} popcorn ${shellQuote(String(activeFile || ""))}`.trim(), "term-command");
+    setCommandPrompt("", { input: false });
+    elements.commandForm.classList.add("is-busy");
+    elements.runState.textContent = L("実行中", "Running");
+    elements.runTime.textContent = L("計測中…", "Timing…");
+    setRunFeedback("running", L("実行中…", "Running…"));
     if (activeLessonId && currentSidePanel === "lesson") {
       setRobotMood("thinking");
     }
     revealResult();
     selectResultTab("output");
-    announce("実行を開始しました");
+    announce(L("実行を開始しました", "Run started"));
     elements.checkLessonButton.disabled = true;
     const source = getSource();
     const runFiles = { ...files };
     if (editorOwnsFile()) runFiles[activeFile] = source;
+    const leaked = secretWrittenInSource(source);
+    if (leaked) showToast(L(`秘密の値 ${leaked} がコードに書かれています。"${leaked}" >> Env で読もう`, `The secret ${leaked} is written in your code. Read it with "${leaked}" >> Env instead`));
     worker.postMessage({
       type: "run",
       source,
+      secrets: loadSecrets(),
       path: files[activeFile] !== undefined ? activeFile : null,
       files: runFiles,
       lessonId:
@@ -908,13 +1182,11 @@ doubled >> Display.`;
     track("pc_stop");
     worker.terminate();
     worker = null;
-    elements.terminalInputForm.hidden = true;
-    elements.resultBody.classList.remove("input-active");
     currentInputId = null;
-    appendOutput("実行を停止しました。", true);
-    elements.runState.textContent = "停止";
+    terminalWrite("^C", "term-error");
+    elements.runState.textContent = L("停止", "Stopped");
     elements.runTime.textContent = "— ms";
-    setRunFeedback("stopped", "停止しました", 1800);
+    setRunFeedback("stopped", L("停止しました", "Stopped"), 1800);
     setRobotMood("encourage", 1800);
     finishRun();
     createWorker();
@@ -922,14 +1194,537 @@ doubled >> Display.`;
 
   function finishRun() {
     running = false;
+    finishCommand();
     document.body.classList.remove("is-running");
     elements.stopButton.disabled = true;
     elements.runButton.disabled = !runtimeReady;
     elements.checkLessonButton.disabled =
       !runtimeReady || !activeLessonId || currentSidePanel !== "lesson";
-    elements.terminalInputForm.hidden = true;
-    currentInputId = null;
     if (sourceChanged) scheduleAnalysis();
+  }
+
+  // ---- ターミナル（コマンドライン）----------------------------------------
+  // CLI の popcorn コマンドと同じ使い方で，Playground のファイルを動かす。
+  // popcorn に続く引数は Python 側（popcorn_lang/playground_cli.py）が CLI と同じ argparse で読む。
+  const HISTORY_KEY = "popcorn.playground.history.v1";
+  const POPCORN_OPTIONS = ["test", "--ast", "--migrate", "--version", "--help"];
+  let commandHistory = [];
+  try {
+    commandHistory = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]")
+      .filter((item) => typeof item === "string").slice(-100);
+  } catch {}
+  let historyIndex = commandHistory.length;
+  let historyDraft = "";
+  let replPrompt = ">>";
+
+  function scrollTerminal() {
+    elements.outputPanel.scrollTop = elements.outputPanel.scrollHeight;
+  }
+
+  function terminalWrite(text, className = "") {
+    const span = document.createElement("span");
+    if (className) span.className = className;
+    span.textContent = String(text ?? "").replace(/\n$/, "");
+    elements.terminalLog.append(span);
+    while (elements.terminalLog.childNodes.length > 3000) elements.terminalLog.firstChild.remove();
+    scrollTerminal();
+  }
+
+  function shellQuote(word) {
+    return /^[\w./@:+-]+$/.test(word) ? word : `"${word.replace(/(["\\])/g, "\\$1")}"`;
+  }
+
+  function textWidth(text) {
+    return [...text].reduce((total, char) => total + (char.codePointAt(0) > 0xff ? 2 : 1), 0);
+  }
+
+  function terminalUsage() {
+    const file = "main.pop";
+    const rows = [
+      [`popcorn ${file} a b`, L(`${file} を実行する（Args は ["a", "b"]）`, `run ${file} (Args is ["a", "b"])`)],
+      [L("popcorn test [フォルダー]", "popcorn test [folder]"), L("名前が Test で始まる関数をテストとして実行する", "run functions named Test… as tests")],
+      [`popcorn --ast ${file}`, L("構文木を JSON で表示する", "print the syntax tree as JSON")],
+      [`popcorn --migrate ${file}`, L("古い { } ブロックを : と字下げに書きかえる", "rewrite old { } blocks to : and indentation")],
+      ["popcorn --version", L("版を表示する", "print the version")],
+      ["popcorn", L("REPL を始める（:quit で終わる）", "start the REPL (:quit to leave)")],
+      ["ls / cd / pwd", L("ファイルの一覧・フォルダーの移動・いまのフォルダー", "list, change and show folders")],
+      ["mkdir / touch", L("フォルダー・空のファイルを作る", "make a folder or an empty file")],
+      ["rm [-r] / mv / cp [-r]", L("消す・動かす（名前を変える）・写す", "remove, move (rename) and copy")],
+      ["cat / open", L("中身を表示する・エディターで開く", "print a file or open it in the editor")],
+      [L("echo 文字 > ファイル", "echo text > file"), L("ファイルに書く（>> で追記）", "write to a file (>> appends)")],
+      ["clear", L("画面を消す（Ctrl+L）", "clear the screen (Ctrl+L)")],
+    ];
+    const width = Math.max(...rows.map(([command]) => textWidth(command)));
+    return rows.map(([command, text]) => `  ${command}${" ".repeat(width - textWidth(command) + 2)}${text}`).join("\n");
+  }
+
+  function setCommandPrompt(label, { input = false } = {}) {
+    elements.commandPrompt.textContent = label;
+    elements.commandForm.classList.toggle("is-input", input);
+    elements.commandInput.placeholder = input
+      ? L("入力して Enter", "Type and press Enter")
+      : terminalMode === "repl"
+        ? L("PopCorn の文（:quit で終わる）", "PopCorn statement (:quit to leave)")
+        : L("popcorn ファイル 引数…", "popcorn file args…");
+  }
+
+  function setTerminalMode(mode) {
+    terminalMode = mode;
+    replPrompt = ">>";
+    setCommandPrompt(mode === "repl" ? replPrompt : shellPrompt());
+  }
+
+  function focusCommandInput() {
+    if (currentResultTab !== "output") return;
+    requestAnimationFrame(() => elements.commandInput.focus({ preventScroll: true }));
+  }
+
+  function openTerminal() {
+    setResultCollapsed(false);
+    selectResultTab("output");
+    if (compactViewport.matches) openMobileResultDrawer({ expanded: true });
+    else setMobilePane("result");
+    if (!running) setCommandPrompt(terminalMode === "repl" ? replPrompt : shellPrompt());
+    focusCommandInput();
+  }
+
+  // シェルと同じように，空白で区切る。"…" と '…' の中の空白は区切らない。
+  function splitCommandLine(line) {
+    const words = [];
+    let word = "";
+    let started = false;
+    let quote = "";
+    for (let index = 0; index < line.length; index += 1) {
+      const char = line[index];
+      if (quote) {
+        if (char === quote) quote = "";
+        else if (char === "\\" && quote === '"' && /["\\]/.test(line[index + 1] ?? "")) word += line[++index];
+        else word += char;
+        continue;
+      }
+      if (char === '"' || char === "'") { quote = char; started = true; continue; }
+      if (char === "\\" && index + 1 < line.length) { word += line[++index]; started = true; continue; }
+      if (/\s/.test(char)) {
+        if (started) words.push(word);
+        word = "";
+        started = false;
+        continue;
+      }
+      word += char;
+      started = true;
+    }
+    if (quote) return { error: L(`引用符 ${quote} が閉じていない`, `unclosed quote ${quote}`) };
+    if (started) words.push(word);
+    return { words };
+  }
+
+  // ターミナルのいまのフォルダー（"" はいちばん上）
+  let terminalCwd = "";
+  const shellPrompt = () => (terminalCwd ? `${terminalCwd} $` : "$");
+  const SHELL_COMMANDS = ["popcorn", "ls", "cd", "pwd", "mkdir", "touch", "rm", "mv", "cp", "cat", "echo", "open", "clear", "help"];
+
+  // "a/../b" や "/x" を，Playground のパス（先頭の / なし）にする。いちばん上より上へは出ない。
+  function resolvePath(target, base = terminalCwd) {
+    const raw = String(target ?? "");
+    const parts = raw.startsWith("/") ? [] : base.split("/").filter(Boolean);
+    raw.split("/").forEach((part) => {
+      if (!part || part === ".") return;
+      if (part === "..") parts.pop();
+      else parts.push(part);
+    });
+    return parts.join("/");
+  }
+
+  const isDirectory = (path) => path === "" || isFolder(path);
+  const fileText = (path) => (path === activeFile && editorOwnsFile() ? getSource() : files[path]);
+
+  function knownPaths() {
+    const paths = new Set(Object.keys(files));
+    allFolders().forEach((folder) => paths.add(`${folder}/`));
+    return [...paths].sort();
+  }
+
+  function listDirectory(target) {
+    const folder = resolvePath(target);
+    if (!isDirectory(folder)) return files[folder] !== undefined ? [baseOf(folder)] : null;
+    const prefix = folder ? `${folder}/` : "";
+    const children = new Set();
+    knownPaths().forEach((path) => {
+      if (!path.startsWith(prefix) || path === prefix) return;
+      const rest = path.slice(prefix.length);
+      const slash = rest.indexOf("/");
+      children.add(slash === -1 ? rest : rest.slice(0, slash + 1));
+    });
+    return [...children].sort((a, b) => (b.endsWith("/") - a.endsWith("/")) || a.localeCompare(b));
+  }
+
+  function completeCommandLine() {
+    const input = elements.commandInput;
+    const before = input.value.slice(0, input.selectionStart);
+    const after = input.value.slice(input.selectionEnd);
+    const match = /(\S*)$/.exec(before);
+    const partial = match[1].replace(/^["']/, "");
+    if (!before.trim() || terminalMode === "repl") return; // 何も打っていないときは補完しない
+    const words = before.trim().split(/\s+/);
+    const first = words.length <= 1 && !/\s$/.test(before);
+    let candidates;
+    if (first) {
+      candidates = SHELL_COMMANDS.filter((name) => name.startsWith(partial));
+    } else {
+      // いまのフォルダーから見た名前で補完する
+      const slash = partial.lastIndexOf("/");
+      const dirPart = slash === -1 ? "" : partial.slice(0, slash + 1);
+      const children = listDirectory(dirPart || ".") || [];
+      candidates = [
+        ...(words[0] === "popcorn" ? POPCORN_OPTIONS : []),
+        ...children.map((name) => dirPart + name),
+      ].filter((candidate) => candidate.startsWith(partial));
+    }
+    if (!candidates.length) return;
+    let common = candidates[0];
+    candidates.forEach((candidate) => {
+      while (!candidate.startsWith(common)) common = common.slice(0, -1);
+    });
+    if (candidates.length > 1 && common === partial) {
+      terminalWrite(`${elements.commandPrompt.textContent} ${input.value}`, "term-command");
+      terminalWrite(candidates.join("  "), "term-note");
+      return;
+    }
+    const unique = candidates.length === 1;
+    const completed = unique && !common.endsWith("/") ? `${shellQuote(common)} ` : (/[\s"'\\]/.test(common) ? shellQuote(common) : common);
+    const head = before.slice(0, before.length - match[1].length);
+    input.value = `${head}${completed}${after}`;
+    const caret = head.length + completed.length;
+    input.setSelectionRange(caret, caret);
+  }
+
+  // エクスプローラーやエディターを，ファイルの変更に合わせる
+  function afterFileChange({ reopen = false } = {}) {
+    if (!openTabs.length || !openTabs.some((path) => files[path] !== undefined || path === SPEC_FILE)) {
+      if (!Object.keys(files).length) files["main.pop"] = "";
+      openTabs = [Object.keys(files)[0]];
+    }
+    openTabs = openTabs.filter((path) => files[path] !== undefined || path === SPEC_FILE);
+    if (activeFile !== SPEC_FILE && files[activeFile] === undefined) {
+      activeFile = openTabs[0];
+      selected = activeFile;
+      showFile(activeFile);
+    } else if (reopen && activeFile !== SPEC_FILE && editorOwnsFile()) {
+      setSource(files[activeFile], { markChanged: false, focus: false });
+    }
+    persistFiles();
+    renderExplorer();
+  }
+
+  function splitFlags(words) {
+    const flags = new Set();
+    const names = [];
+    let ended = false;
+    words.forEach((word) => {
+      if (!ended && word === "--") ended = true;
+      else if (!ended && /^-[a-zA-Z]+$/.test(word)) [...word.slice(1)].forEach((flag) => flags.add(flag));
+      else names.push(word);
+    });
+    return { flags, names };
+  }
+
+  const shellError = (command, ja, en) => terminalWrite(`${command}: ${L(ja, en)}`, "term-error");
+
+  function makeFolder(path) {
+    let current = path;
+    while (current) {
+      if (!folders.includes(current)) folders.push(current);
+      current = parentOf(current);
+    }
+  }
+
+  function copyInto(from, to) {
+    if (isFolder(from)) {
+      makeFolder(to);
+      Object.keys(files).filter((path) => path.startsWith(`${from}/`)).forEach((path) => { files[to + path.slice(from.length)] = files[path]; });
+      allFolders().filter((path) => path.startsWith(`${from}/`)).forEach((path) => makeFolder(to + path.slice(from.length)));
+    } else {
+      files[to] = fileText(from);
+    }
+  }
+
+  // シェルの組み込みコマンド。ファイルはこのブラウザーの中だけにある
+  const SHELL = {
+    clear() { elements.terminalLog.replaceChildren(); },
+    cls() { SHELL.clear(); },
+    help() { terminalWrite(terminalUsage(), "term-note"); },
+    pwd() { terminalWrite(`/${terminalCwd}`); },
+    cd(args) {
+      const target = resolvePath(args[0] ?? "/");
+      if (!isDirectory(target)) { shellError("cd", `'${args[0]}' というフォルダーはない`, `no folder named '${args[0]}'`); return; }
+      terminalCwd = target;
+      setCommandPrompt(shellPrompt());
+    },
+    ls(args) {
+      const { names } = splitFlags(args);
+      const targets = names.length ? names : ["."];
+      targets.forEach((target) => {
+        const children = listDirectory(target);
+        if (!children) { shellError("ls", `'${target}' というファイルもフォルダーもない`, `no file or folder named '${target}'`); return; }
+        if (targets.length > 1) terminalWrite(`${target}:`, "term-note");
+        if (children.length) terminalWrite(children.join("  "));
+      });
+    },
+    dir(args) { SHELL.ls(args); },
+    mkdir(args) {
+      const { names } = splitFlags(args);
+      if (!names.length) { shellError("mkdir", "作るフォルダーの名前を書く", "name a folder"); return; }
+      names.forEach((name) => {
+        const path = resolvePath(name);
+        if (!path || files[path] !== undefined) { shellError("mkdir", `'${name}' はもうある`, `'${name}' already exists`); return; }
+        makeFolder(path);
+      });
+      afterFileChange();
+    },
+    touch(args) {
+      if (!args.length) { shellError("touch", "作るファイルの名前を書く", "name a file"); return; }
+      args.forEach((name) => {
+        const path = resolvePath(name);
+        if (!path || isFolder(path)) { shellError("touch", `'${name}' はフォルダーだ`, `'${name}' is a folder`); return; }
+        if (files[path] === undefined) files[path] = "";
+      });
+      afterFileChange();
+    },
+    rm(args) {
+      const { flags, names } = splitFlags(args);
+      if (!names.length) { shellError("rm", "消すファイルの名前を書く", "name a file"); return; }
+      if (editorOwnsFile()) files[activeFile] = getSource();
+      names.forEach((name) => {
+        const path = resolvePath(name);
+        if (!path) { shellError("rm", "いちばん上のフォルダーは消せない", "can't remove the top folder"); return; }
+        if (isFolder(path)) {
+          if (!flags.has("r")) { shellError("rm", `'${name}' はフォルダーだ（中身ごと消すときは rm -r）`, `'${name}' is a folder (use rm -r)`); return; }
+          const doomed = (p) => p === path || p.startsWith(`${path}/`);
+          Object.keys(files).filter(doomed).forEach((p) => delete files[p]);
+          folders = folders.filter((p) => !doomed(p));
+          expanded = expanded.filter((p) => !doomed(p));
+          if (doomed(terminalCwd)) { terminalCwd = parentOf(path); setCommandPrompt(shellPrompt()); }
+        } else if (files[path] !== undefined) {
+          delete files[path];
+        } else if (!flags.has("f")) {
+          shellError("rm", `'${name}' というファイルはない`, `no file named '${name}'`);
+        }
+      });
+      afterFileChange();
+    },
+    mv(args) {
+      const { names } = splitFlags(args);
+      if (names.length < 2) { shellError("mv", "mv 元 先 の形で書く", "usage: mv from to"); return; }
+      const to = resolvePath(names[names.length - 1]);
+      const sources = names.slice(0, -1);
+      if (sources.length > 1 && !isDirectory(to)) { shellError("mv", `'${names[names.length - 1]}' というフォルダーはない`, `no folder named '${names[names.length - 1]}'`); return; }
+      sources.forEach((name) => {
+        const from = resolvePath(name);
+        if (!from || (files[from] === undefined && !isFolder(from))) { shellError("mv", `'${name}' はない`, `no file or folder named '${name}'`); return; }
+        const target = isDirectory(to) ? joinPath(to, baseOf(from)) : to;
+        if (!isDirectory(parentOf(target))) makeFolder(parentOf(target));
+        relocate(from, target);
+      });
+      afterFileChange();
+    },
+    cp(args) {
+      const { flags, names } = splitFlags(args);
+      if (names.length < 2) { shellError("cp", "cp 元 先 の形で書く", "usage: cp from to"); return; }
+      const to = resolvePath(names[names.length - 1]);
+      const sources = names.slice(0, -1);
+      if (sources.length > 1 && !isDirectory(to)) { shellError("cp", `'${names[names.length - 1]}' というフォルダーはない`, `no folder named '${names[names.length - 1]}'`); return; }
+      if (editorOwnsFile()) files[activeFile] = getSource();
+      sources.forEach((name) => {
+        const from = resolvePath(name);
+        if (isFolder(from) && !flags.has("r")) { shellError("cp", `'${name}' はフォルダーだ（中身ごと写すときは cp -r）`, `'${name}' is a folder (use cp -r)`); return; }
+        if (!from || (files[from] === undefined && !isFolder(from))) { shellError("cp", `'${name}' はない`, `no file or folder named '${name}'`); return; }
+        const target = isDirectory(to) ? joinPath(to, baseOf(from)) : to;
+        if (target === from || target.startsWith(`${from}/`)) { shellError("cp", `'${name}' をそこへは写せない`, `can't copy '${name}' there`); return; }
+        if (!isDirectory(parentOf(target))) makeFolder(parentOf(target));
+        copyInto(from, target);
+      });
+      afterFileChange({ reopen: true });
+    },
+    cat(args) {
+      if (!args.length) { shellError("cat", "表示するファイルを書く", "name a file"); return; }
+      args.forEach((name) => {
+        const path = resolvePath(name);
+        const content = fileText(path);
+        if (typeof content !== "string") shellError("cat", `'${name}' というファイルはない`, `no file named '${name}'`);
+        else if (fileMode(path) !== "text") shellError("cat", `'${name}' はテキストのファイルではない`, `'${name}' is not a text file`);
+        else if (content) terminalWrite(content);
+      });
+    },
+    echo(args) {
+      // echo 文字 > ファイル / >> ファイル で書きこむ
+      const at = args.findIndex((word) => word === ">" || word === ">>");
+      const text = (at === -1 ? args : args.slice(0, at)).join(" ");
+      if (at === -1) { terminalWrite(text); return; }
+      const name = args[at + 1];
+      const path = name && resolvePath(name);
+      if (!path || isFolder(path)) { shellError("echo", "書きこむファイルの名前を書く", "name a file to write"); return; }
+      if (editorOwnsFile()) files[activeFile] = getSource();
+      const previous = typeof files[path] === "string" && args[at] === ">>" ? files[path] : "";
+      files[path] = `${previous}${previous && !previous.endsWith("\n") ? "\n" : ""}${text}\n`;
+      if (!isDirectory(parentOf(path))) makeFolder(parentOf(path));
+      afterFileChange({ reopen: true });
+    },
+    open(args) {
+      const path = resolvePath(args[0] ?? "");
+      if (files[path] === undefined) { shellError("open", `'${args[0] ?? ""}' というファイルはない`, `no file named '${args[0] ?? ""}'`); return; }
+      openFile(path);
+    },
+  };
+
+  function rememberCommand(line) {
+    if (line.trim() && commandHistory[commandHistory.length - 1] !== line) {
+      commandHistory.push(line);
+      commandHistory = commandHistory.slice(-100);
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(commandHistory)); } catch {}
+    }
+    historyIndex = commandHistory.length;
+    historyDraft = "";
+  }
+
+  function startCommand(message) {
+    if (!runtimeReady || !worker) {
+      terminalWrite(L("実行環境の準備中", "The runtime is loading"), "term-note");
+      return;
+    }
+    if (running) {
+      terminalWrite(L("実行中（Ctrl+C で停止）", "Running (Ctrl+C to stop)"), "term-note");
+      return;
+    }
+    track("pc_command", message.type === "command" ? (message.argv[0] || "repl").replace(/^[^-].*\.pop(corn)?$/i, "file") : "repl");
+    running = true;
+    document.body.classList.add("is-running");
+    clearTimeout(analysisTimer);
+    elements.runButton.disabled = true;
+    elements.stopButton.disabled = false;
+    setCommandPrompt("", { input: false });
+    elements.commandForm.classList.add("is-busy");
+    if (message.type === "command") setRunFeedback("running", L("実行中…", "Running…"));
+    const runFiles = { ...files };
+    if (editorOwnsFile()) runFiles[activeFile] = getSource();
+    worker.postMessage({ ...message, files: runFiles, secrets: loadSecrets() });
+  }
+
+  function runShellCommand(line) {
+    const parsed = splitCommandLine(line);
+    if (parsed.error) { terminalWrite(parsed.error, "term-error"); return; }
+    const [command, ...rest] = parsed.words;
+    if (!command) return;
+    if (command === "popcorn" || command === "pop") {
+      startCommand({ type: "command", argv: rest, cwd: terminalCwd });
+      return;
+    }
+    if (Object.hasOwn(SHELL, command)) { SHELL[command](rest); return; }
+    if (/\.pop(corn)?$/i.test(command)) {
+      terminalWrite(L(`ファイルを実行するときは，前に popcorn をつける: popcorn ${line.trim()}`, `To run a file, put popcorn first: popcorn ${line.trim()}`), "term-error");
+      return;
+    }
+    terminalWrite(L(`${command}: このコマンドはない（help で一覧を表示する）`, `${command}: command not found (type help for a list)`), "term-error");
+  }
+
+  function submitCommandLine() {
+    const input = elements.commandInput;
+    const line = input.value;
+    if (running) {
+      if (currentInputId === null || !worker) return;
+      terminalWrite(`${elements.commandPrompt.textContent} ${line}`, "term-command");
+      worker.postMessage({ type: "input-result", id: currentInputId, value: line });
+      currentInputId = null;
+      input.value = "";
+      setCommandPrompt("", { input: false });
+      setRunFeedback("running", L("実行中…", "Running…"));
+      return;
+    }
+    input.value = "";
+    terminalWrite(`${elements.commandPrompt.textContent} ${line}`, "term-command");
+    if (terminalMode === "repl") {
+      if (line.trim() === "clear" && replPrompt === ">>") { elements.terminalLog.replaceChildren(); return; }
+      if (line.trim()) rememberCommand(line);
+      startCommand({ type: "repl-line", line });
+      return;
+    }
+    rememberCommand(line);
+    runShellCommand(line);
+  }
+
+  function applyChangedFiles(changed = {}) {
+    const paths = Object.keys(changed).filter((path) => typeof changed[path] === "string");
+    if (!paths.length) return;
+    paths.forEach((path) => { files[path] = changed[path]; });
+    if (paths.includes(activeFile) && editorOwnsFile()) setSource(files[activeFile], { markChanged: true, focus: false });
+    persistFiles();
+    renderExplorer();
+  }
+
+  function handleCommandResult(message) {
+    const ok = !message.error && !message.code;
+    if (message.error) terminalWrite(localizeError(message.error), "term-error");
+    if (message.type === "command-result") {
+      applyChangedFiles(message.files);
+      if (message.repl) setTerminalMode("repl");
+      setRunFeedback(ok ? "success" : "error", ok ? L("できました", "Done") : L("確認が必要です", "Needs a look"), ok ? 1400 : 2600);
+      if (Number.isFinite(message.elapsedMs)) elements.runTime.textContent = `${message.elapsedMs} ms`;
+      elements.runState.textContent = ok ? L("完了", "Done") : L("エラー", "Error");
+    } else if (message.quit) {
+      setTerminalMode("shell");
+    } else if (message.prompt !== undefined) {
+      replPrompt = message.prompt.trim() ? ">>" : "..";
+    }
+    finishRun();
+  }
+
+  function finishCommand() {
+    currentInputId = null;
+    elements.commandForm.classList.remove("is-busy");
+    setCommandPrompt(terminalMode === "repl" ? replPrompt : shellPrompt());
+    focusCommandInput();
+  }
+
+  function bindTerminal() {
+    setCommandPrompt(shellPrompt());
+    elements.commandForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitCommandLine();
+    });
+    elements.commandInput.addEventListener("keydown", (event) => {
+      const input = elements.commandInput;
+      const primary = event.ctrlKey || event.metaKey;
+      if (event.key === "Tab" && !event.shiftKey && !running) {
+        event.preventDefault();
+        completeCommandLine();
+        return;
+      }
+      if (event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "c" && input.selectionStart === input.selectionEnd) {
+        event.preventDefault();
+        if (running) { stopRun(); return; }
+        terminalWrite(`${elements.commandPrompt.textContent} ${input.value}^C`, "term-command");
+        input.value = "";
+        // REPL では，書きかけの文も捨てる
+        if (terminalMode === "repl" && replPrompt !== ">>") startCommand({ type: "repl-line", line: "", cancel: true });
+        return;
+      }
+      if (primary && event.key.toLowerCase() === "l") {
+        event.preventDefault();
+        elements.terminalLog.replaceChildren();
+        return;
+      }
+      if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !running && commandHistory.length) {
+        event.preventDefault();
+        if (historyIndex === commandHistory.length) historyDraft = input.value;
+        historyIndex = Math.max(0, Math.min(commandHistory.length, historyIndex + (event.key === "ArrowUp" ? -1 : 1)));
+        input.value = historyIndex === commandHistory.length ? historyDraft : commandHistory[historyIndex];
+        const end = input.value.length;
+        requestAnimationFrame(() => input.setSelectionRange(end, end));
+      }
+    });
+    elements.outputPanel.addEventListener("mouseup", () => {
+      if (window.getSelection()?.isCollapsed !== false) elements.commandInput.focus({ preventScroll: true });
+    });
+    document.getElementById("outputTab")?.addEventListener("click", focusCommandInput);
   }
 
   function valueText(value) {
@@ -959,11 +1754,7 @@ doubled >> Display.`;
   }
 
   function appendOutput(text, isError = false) {
-    const separator = elements.outputPanel.textContent &&
-      !elements.outputPanel.textContent.endsWith("\n") ? "\n" : "";
-    elements.outputPanel.textContent += `${separator}${text}`;
-    elements.outputPanel.classList.toggle("error", isError);
-    elements.outputPanel.scrollTop = elements.outputPanel.scrollHeight;
+    terminalWrite(text, isError ? "term-error" : "");
   }
 
   function goToSourceLine(line) {
@@ -998,7 +1789,7 @@ doubled >> Display.`;
     document.dispatchEvent(new CustomEvent("pop:diagnostics", { detail: { errors: errorItems.length, warnings: warningItems.length } }));
     elements.diagnosticsPanel.replaceChildren();
     if (!items.length) {
-      elements.diagnosticsPanel.textContent = "構文上の問題はありません。";
+      elements.diagnosticsPanel.textContent = L("構文上の問題はありません。", "No syntax problems.");
     } else {
       items.forEach((item, index) => {
         const line = Math.max(
@@ -1008,10 +1799,10 @@ doubled >> Display.`;
         const button = document.createElement("button");
         button.type = "button";
         button.className = kinds[index] === "warning" ? "diagnostic-item warning" : "diagnostic-item";
-        button.setAttribute("aria-label", `${line}行目へ移動: ${localizedItems[index]}`);
+        button.setAttribute("aria-label", L(`${line}行目へ移動: ${localizedItems[index]}`, `Go to line ${line}: ${localizedItems[index]}`));
         const location = document.createElement("span");
         location.className = "diagnostic-location";
-        location.textContent = `${line}行目`;
+        location.textContent = L(`${line}行目`, `Line ${line}`);
         const description = document.createElement("span");
         description.className = "diagnostic-message";
         description.textContent = localizedItems[index];
@@ -1041,6 +1832,8 @@ doubled >> Display.`;
   }
 
   function localizeError(error) {
+    // 英語版では、実行環境の英語のメッセージをそのまま出す。
+    if (EN) return String(error ?? "An unknown error occurred.");
     return window.PopCornLocalization?.localizeError(error)
       ?? String(error ?? "不明なエラーが発生しました。");
   }
@@ -1048,7 +1841,7 @@ doubled >> Display.`;
   function renderAst(ast) {
     elements.astPanel.textContent = ast
       ? JSON.stringify(ast, null, 2)
-      : "有効な構文木はありません。";
+      : L("有効な構文木はありません。", "No valid syntax tree.");
   }
 
   function selectResultTab(name) {
@@ -1062,6 +1855,7 @@ doubled >> Display.`;
     elements.outputPanel.hidden = name !== "output";
     elements.diagnosticsPanel.hidden = name !== "diagnostics";
     elements.astPanel.hidden = name !== "ast";
+    if (name === "output") scrollTerminal();
   }
 
   function parseSpecification(markdown) {
@@ -1131,9 +1925,9 @@ doubled >> Display.`;
       if (!galleryLoaded) {
         examples = [{
           id: "fallback",
-          category: "はじめの一歩",
-          title: "はじめの一歩｜リストを2倍にしよう",
-          description: "Mapを使う短い例です。",
+          category: L("はじめの一歩", "First steps"),
+          title: L("はじめの一歩｜リストを2倍にしよう", "First steps｜Double a list"),
+          description: L("Mapを使う短い例です。", "A short example with Map."),
           interactive: false,
           code: FALLBACK_SOURCE,
         }];
@@ -1152,9 +1946,9 @@ doubled >> Display.`;
       const suffix = count > 1 ? ` ${count}` : "";
       return {
         id: `spec-${index}`,
-        category: "仕様の例",
-        title: `仕様の例｜${base}${suffix}`,
-        description: "仕様書に掲載されている実行例です。",
+        category: L("仕様の例", "From the spec"),
+        title: L(`仕様の例｜${base}${suffix}`, `From the spec｜${base}${suffix}`),
+        description: L("仕様書に掲載されている実行例です。", "An example from the specification."),
         interactive: false,
         code: item.code,
       };
@@ -1177,21 +1971,21 @@ doubled >> Display.`;
     elements.exampleList.innerHTML = visible.length ? visible.map((item, index) => `
       <button class="example-card" type="button" data-example-index="${examples.indexOf(item)}">
         <span class="example-meta">
-          <span class="example-category">${escapeHtml(item.category ?? "例")}</span>
-          ${item.interactive ? '<span class="example-interactive">⌨ 入力あり</span>' : ""}
+          <span class="example-category">${escapeHtml(item.category ?? L("例", "Example"))}</span>
+          ${item.interactive ? `<span class="example-interactive">⌨ ${L("入力あり", "Input")}</span>` : ""}
         </span>
-        <strong>${escapeHtml(item.title.split("｜").at(-1))}</strong>
-        <p>${escapeHtml(item.description ?? "すぐに実行できる例です。")}</p>
+        <strong>${escapeHtml(sampleTitle(item.title))}</strong>
+        <p>${escapeHtml(item.description ?? L("すぐに実行できる例です。", "Ready to run."))}</p>
       </button>
-    `).join("") : '<p class="muted">一致するコード例がありません。</p>';
+    `).join("") : `<p class="muted">${L("一致するコード例がありません。", "No matching examples.")}</p>`;
     elements.exampleList.querySelectorAll("[data-example-index]").forEach((button) => {
       button.addEventListener("click", () => {
         const item = examples[Number(button.dataset.exampleIndex)];
         setMobilePane("code");
         openSample(item);
         showToast(item.interactive
-          ? `「${item.title}」を読み込みました。実行すると入力欄が開きます`
-          : `「${item.title}」を読み込みました`);
+          ? L(`「${item.title}」を読み込みました。実行すると入力欄が開きます`, `Loaded "${sampleTitle(item.title)}". It asks for input when you run it`)
+          : L(`「${item.title}」を読み込みました`, `Loaded "${sampleTitle(item.title)}"`));
       });
     });
   }
@@ -2522,15 +3316,15 @@ doubled >> Display.`;
 
   function formatSource() {
     track("pc_format");
-    if (viewerActive) { showToast(activeFile === SPEC_FILE ? "仕様書は、整形できません" : "画像やバイナリのファイルは、整形できません"); return; }
+    if (viewerActive) { showToast(activeFile === SPEC_FILE ? L("仕様書は、整形できません", "The specification can't be formatted") : L("画像やバイナリのファイルは、整形できません", "Images and binary files can't be formatted")); return; }
     const formatter = window.PopCornFormatter;
     if (!formatter) {
-      showToast("整形機能を読み込めませんでした");
+      showToast(L("整形機能を読み込めませんでした", "Could not load the formatter"));
       return;
     }
     const formatted = formatter.formatDocument(getSource(), 4);
     setSource(formatted);
-    showToast("VS Codeと同じ規則でコードを整えました ✦");
+    showToast(L("VS Codeと同じ規則でコードを整えました ✦", "Formatted with the same rules as VS Code ✦"));
   }
 
   async function copyText(text, message) {
@@ -2538,11 +3332,12 @@ doubled >> Display.`;
       await navigator.clipboard.writeText(text);
       showToast(message);
     } catch {
-      showToast("クリップボードへコピーできませんでした");
+      showToast(L("クリップボードへコピーできませんでした", "Could not copy to the clipboard"));
     }
   }
 
-  const FS_KEY = "popcorn.playground.fs.v2";
+  // 英語版は、サンプルのファイル名も中身も英語なので、ファイルを別に持つ。
+  const FS_KEY = `popcorn.playground.fs.v2${EN ? ".en" : ""}`;
   const BLOCK_BACKUP_KEY = "popcorn.playground.fs.backup.colon-blocks";
   const SPEC_FILE = "specification.md";
   let files = {};
@@ -2570,8 +3365,8 @@ doubled >> Display.`;
   }
 
   const SAMPLES_DIR = "samples";
-  const SAMPLES_SEEDED_KEY = "popcorn.playground.samples.seeded.v3";
-  const SAMPLES_HASH_KEY = "popcorn.playground.samples.hash.v4";
+  const SAMPLES_SEEDED_KEY = `popcorn.playground.samples.seeded.v3${EN ? ".en" : ""}`;
+  const SAMPLES_HASH_KEY = `popcorn.playground.samples.hash.v4${EN ? ".en" : ""}`;
 
   function hashText(text) {
     let h = 5381;
@@ -2579,8 +3374,13 @@ doubled >> Display.`;
     return `${h.toString(36)}-${text.length.toString(36)}`;
   }
 
+  // 「分類｜題名」の題名。
+  function sampleTitle(title) {
+    return String(title).split("｜").at(-1).trim();
+  }
+
   function sampleFileName(title) {
-    const name = String(title).split("｜").at(-1).trim().replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
+    const name = sampleTitle(title).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
     return name || "sample";
   }
 
@@ -2641,10 +3441,12 @@ doubled >> Display.`;
   function persistFiles() {
     if (editorOwnsFile() && (editor || elements.editorFallback)) files[activeFile] = getSource();
     try {
-      localStorage.setItem(FS_KEY, JSON.stringify({ files, folders, openTabs, expanded, selected, active: activeFile }));
+      const stored = { ...files };
+      unsaved.forEach((saved, path) => { if (stored[path] !== undefined) stored[path] = saved; });
+      localStorage.setItem(FS_KEY, JSON.stringify({ files: stored, folders, openTabs, expanded, selected, active: activeFile }));
       return true;
     } catch {
-      showToast("ブラウザーの保存容量がいっぱいで、保存できませんでした");
+      showToast(L("ブラウザーの保存容量がいっぱいで、保存できませんでした", "Could not save: the browser storage is full"));
       return false;
     }
   }
@@ -2764,7 +3566,7 @@ doubled >> Display.`;
       }
       if (text === null || text.includes("\u0000")) {
         if (bytes.length > MAX_BINARY_BYTES) {
-          showToast(`「${file.name}」は大きすぎて取り込めません（${formatBytes(MAX_BINARY_BYTES)} まで）`);
+          showToast(L(`「${file.name}」は大きすぎて取り込めません（${formatBytes(MAX_BINARY_BYTES)} まで）`, `"${file.name}" is too large to upload (up to ${formatBytes(MAX_BINARY_BYTES)})`));
           return null;
         }
         return bytesToDataUrl(bytes, type || file.type || "application/octet-stream");
@@ -2788,7 +3590,7 @@ doubled >> Display.`;
       if (!persistFiles()) { files[path] = before; return; }
       if (activeFile === path) showFile(path);
       renderExplorer();
-      showToast(`${baseOf(path)} を差し替えました`);
+      showToast(L(`${baseOf(path)} を差し替えました`, `Replaced ${baseOf(path)}`));
     });
     input.click();
   }
@@ -2818,7 +3620,7 @@ doubled >> Display.`;
         const shrunk = fit && (image.naturalWidth > image.clientWidth + 1 || image.naturalHeight > image.clientHeight + 1);
         const zoom = shrunk ? `${Math.round((image.clientWidth / image.naturalWidth) * 100)}%` : "100%";
         caption.textContent = `${image.naturalWidth} × ${image.naturalHeight} · ${size} · ${zoom}`;
-        stage.dataset.tip = fit ? (shrunk ? "クリックで実際の大きさ" : "") : "クリックで画面に合わせる";
+        stage.dataset.tip = fit ? (shrunk ? L("クリックで実際の大きさ", "Click for actual size") : "") : L("クリックで画面に合わせる", "Click to fit");
         stage.classList.toggle("zoomable", shrunk || !fit);
       };
       image.addEventListener("load", () => {
@@ -2835,21 +3637,21 @@ doubled >> Display.`;
       mediaObserver = new ResizeObserver(() => { if (image.naturalWidth) describe(); });
       mediaObserver.observe(stage);
       image.src = src;
-      setViewerStatus("画像", size);
+      setViewerStatus(L("画像", "Image"), size);
       return;
     }
     const broken = mode === "broken";
-    const title = broken ? "この画像は表示できません" : "このファイルは文字ではないため、エディターでは表示できません";
+    const title = broken ? L("この画像は表示できません", "This image can't be shown") : L("このファイルは文字ではないため、エディターでは表示できません", "This file isn't text, so the editor can't show it");
     const detail = broken
-      ? "中身が画像として読めません。前のバージョンで取り込んだ画像は、取り込むときに壊れていることがあります。元の画像を選び直すと、ここで見られるようになります。"
-      : "画像やバイナリのファイルは、編集すると壊れてしまうため、ここでは開きません。ダウンロードすると、ほかのアプリで開けます。";
+      ? L("中身が画像として読めません。前のバージョンで取り込んだ画像は、取り込むときに壊れていることがあります。元の画像を選び直すと、ここで見られるようになります。", "Its contents can't be read as an image. Images uploaded by an older version may have broken on upload. Choose the original image again to see it here.")
+      : L("画像やバイナリのファイルは、編集すると壊れてしまうため、ここでは開きません。ダウンロードすると、ほかのアプリで開けます。", "Images and binary files break when edited, so they don't open here. Download the file to open it in another app.");
     const action = broken
-      ? `<button type="button" class="dialog-btn primary" data-media-action="replace">${PopIcons.icon("cloud-upload")}<span>画像を選び直す</span></button>`
+      ? `<button type="button" class="dialog-btn primary" data-media-action="replace">${PopIcons.icon("cloud-upload")}<span>${L("画像を選び直す", "Choose the image again")}</span></button>`
       : "";
-    view.innerHTML = `<div class="media-notice" role="status"><span class="media-notice-icon" aria-hidden="true">${PopIcons.icon(broken ? "file-media" : "file-binary")}</span><p class="media-notice-title">${title}</p><p class="media-notice-detail">${detail}</p><div class="media-notice-actions">${action}<button type="button" class="dialog-btn" data-media-action="download">${PopIcons.icon("cloud-download")}<span>ダウンロード</span></button></div></div>`;
+    view.innerHTML = `<div class="media-notice" role="status"><span class="media-notice-icon" aria-hidden="true">${PopIcons.icon(broken ? "file-media" : "file-binary")}</span><p class="media-notice-title">${title}</p><p class="media-notice-detail">${detail}</p><div class="media-notice-actions">${action}<button type="button" class="dialog-btn" data-media-action="download">${PopIcons.icon("cloud-download")}<span>${L("ダウンロード", "Download")}</span></button></div></div>`;
     view.querySelector("[data-media-action=\"replace\"]")?.addEventListener("click", () => replaceWithUpload(path));
     view.querySelector("[data-media-action=\"download\"]").addEventListener("click", () => downloadFile(path));
-    setViewerStatus(broken ? "画像" : "バイナリ", size);
+    setViewerStatus(broken ? L("画像", "Image") : L("バイナリ", "Binary"), size);
   }
 
   let editing = null;
@@ -2885,7 +3687,7 @@ doubled >> Display.`;
     elements.editorTabs.innerHTML = openTabs.map((path) => {
       const on = path === activeFile;
       const hint = counts[baseOf(path)] > 1 && parentOf(path) ? `<small>${escapeHtml(parentOf(path))}</small>` : "";
-      return `<div class="etab${on ? " active" : ""}" role="tab" aria-selected="${on}" draggable="true" title="${escapeHtml(path)}" data-tab="${escapeHtml(path)}"><span class="etab-icon" data-kind="${fileKind(path)}" aria-hidden="true"></span><span class="etab-name">${escapeHtml(baseOf(path))}</span>${hint}<button type="button" class="etab-close" data-close="${escapeHtml(path)}" aria-label="${escapeHtml(baseOf(path))} を閉じる">${PopIcons.icon("close")}</button></div>`;
+      return `<div class="etab${on ? " active" : ""}${unsaved.has(path) ? " dirty" : ""}" role="tab" aria-selected="${on}" draggable="true" title="${escapeHtml(path)}" data-tab="${escapeHtml(path)}"><span class="etab-name">${escapeHtml(baseOf(path))}</span>${hint}<button type="button" class="etab-close" data-close="${escapeHtml(path)}" aria-label="${escapeHtml(L(`${baseOf(path)} を閉じる`, `Close ${baseOf(path)}`))}">${PopIcons.icon("close")}</button></div>`;
     }).join("");
     renderBreadcrumbs();
     elements.editorTabs.querySelector(".etab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -2894,7 +3696,7 @@ doubled >> Display.`;
 
   function editRow(depth, kind, value) {
     const icon = kind === "folder" ? "folder" : fileIconName(value || "a.pop");
-    return `<li class="file-row editing" role="none"><div class="file-item editing" style="--depth:${depth}">${"<span class=\"indent\"></span>".repeat(depth)}<span class="twistie" aria-hidden="true">${kind === "folder" ? PopIcons.icon("chevron-right") : ""}</span><span class="ci" aria-hidden="true">${PopIcons.icon(icon)}</span><input class="file-name-input" type="text" spellcheck="false" autocomplete="off" aria-label="名前" value="${escapeHtml(value)}"></div><p class="file-name-error" hidden></p></li>`;
+    return `<li class="file-row editing" role="none"><div class="file-item editing" style="--depth:${depth}">${"<span class=\"indent\"></span>".repeat(depth)}<span class="twistie" aria-hidden="true">${kind === "folder" ? PopIcons.icon("chevron-right") : ""}</span><span class="ci" aria-hidden="true">${PopIcons.icon(icon)}</span><input class="file-name-input" type="text" spellcheck="false" autocomplete="off" aria-label="${L("名前", "Name")}" value="${escapeHtml(value)}"></div><p class="file-name-error" hidden></p></li>`;
   }
 
   function renderExplorer() {
@@ -2926,7 +3728,7 @@ doubled >> Display.`;
     };
     walk("", 0);
     html.push(`<li class="file-sep" role="none" aria-hidden="true"></li>`);
-    html.push(`<li class="file-row" role="none"><button type="button" role="treeitem" class="file-item virtual${activeFile === SPEC_FILE ? " active" : ""}${selected === SPEC_FILE ? " selected" : ""}" style="--depth:0" data-spec="1" tabindex="${selected === SPEC_FILE ? 0 : -1}"><span class="twistie" aria-hidden="true"></span><span class="ci" aria-hidden="true">${PopIcons.icon("markdown")}</span><span class="file-name">${SPEC_FILE}</span><span class="file-badge">読み取り専用</span></button></li>`);
+    html.push(`<li class="file-row" role="none"><button type="button" role="treeitem" class="file-item virtual${activeFile === SPEC_FILE ? " active" : ""}${selected === SPEC_FILE ? " selected" : ""}" style="--depth:0" data-spec="1" tabindex="${selected === SPEC_FILE ? 0 : -1}"><span class="twistie" aria-hidden="true"></span><span class="ci" aria-hidden="true">${PopIcons.icon("markdown")}</span><span class="file-name">${SPEC_FILE}</span><span class="file-badge">${L("読み取り専用", "Read-only (JA)")}</span></button></li>`);
     elements.fileList.innerHTML = html.join("");
     if (!elements.fileList.querySelector("[tabindex=\"0\"]")) elements.fileList.querySelector(".file-item")?.setAttribute("tabindex", "0");
     renderTabs();
@@ -2967,13 +3769,13 @@ doubled >> Display.`;
   }
 
   function nameProblem(name) {
-    if (!name) return editing && editing.mode === "rename" ? "名前を入れてください" : "";
-    if (/[\\/:*?"<>|]/.test(name)) return "使えない文字があります";
-    if (name === "." || name === "..") return "この名前は使えません";
+    if (!name) return editing && editing.mode === "rename" ? L("名前を入れてください", "Enter a name") : "";
+    if (/[\\/:*?"<>|]/.test(name)) return L("使えない文字があります", "The name has a character that can't be used");
+    if (name === "." || name === "..") return L("この名前は使えません", "This name can't be used");
     const parent = editing.mode === "rename" ? parentOf(editing.path) : editing.parent;
     const path = joinPath(parent, editing.mode === "newfile" && !name.includes(".") ? `${name}.pop` : name);
     if (editing.mode === "rename" && path === editing.path) return "";
-    if (files[path] !== undefined || allFolders().includes(path)) return `「${baseOf(path)}」はもうあります`;
+    if (files[path] !== undefined || allFolders().includes(path)) return L(`「${baseOf(path)}」はもうあります`, `"${baseOf(path)}" already exists`);
     return "";
   }
 
@@ -3112,7 +3914,7 @@ doubled >> Display.`;
   async function openSpec() {
     track("pc_spec");
     if (!specText) await loadSpecification();
-    if (!specText) { showToast("仕様書を読み込めませんでした"); return; }
+    if (!specText) { showToast(L("仕様書を読み込めませんでした", "Could not load the specification")); return; }
     openFile(SPEC_FILE);
   }
 
@@ -3129,9 +3931,10 @@ doubled >> Display.`;
     renderExplorer();
   }
 
-  function closeTab(path) {
+  async function closeTab(path) {
     const index = openTabs.indexOf(path);
     if (index < 0) return;
+    if (!(await confirmUnsaved([path]))) return;
     if (path === activeFile && editorOwnsFile()) files[activeFile] = getSource();
     openTabs.splice(index, 1);
     if (path === activeFile) {
@@ -3146,7 +3949,8 @@ doubled >> Display.`;
     renderExplorer();
   }
 
-  function closeTabs(keep) {
+  async function closeTabs(keep) {
+    if (!(await confirmUnsaved(openTabs.filter((path) => !keep(path))))) return;
     const keepList = openTabs.filter(keep);
     if (!keepList.length) {
       closeTab(activeFile);
@@ -3205,8 +4009,8 @@ doubled >> Display.`;
 
   function relocate(from, next) {
     if (from === next) { renderExplorer(); return false; }
-    if (next.startsWith(`${from}/`)) { showToast("フォルダーを、その中へは移せません"); renderExplorer(); return false; }
-    if (files[next] !== undefined || allFolders().includes(next)) { showToast(`「${baseOf(next)}」はもうあります`); renderExplorer(); return false; }
+    if (next.startsWith(`${from}/`)) { showToast(L("フォルダーを、その中へは移せません", "A folder can't be moved into itself")); renderExplorer(); return false; }
+    if (files[next] !== undefined || allFolders().includes(next)) { showToast(L(`「${baseOf(next)}」はもうあります`, `"${baseOf(next)}" already exists`)); renderExplorer(); return false; }
     if (editorOwnsFile()) files[activeFile] = getSource();
     const remap = (path) => (path === from ? next : path.startsWith(`${from}/`) ? next + path.slice(from.length) : path);
     if (isFolder(from)) {
@@ -3221,6 +4025,7 @@ doubled >> Display.`;
       delete files[from];
     }
     openTabs = openTabs.map(remap);
+    [...unsaved.keys()].forEach((path) => { const to = remap(path); if (to !== path) { unsaved.set(to, unsaved.get(path)); unsaved.delete(path); } });
     activeFile = remap(activeFile);
     if (activeFile !== SPEC_FILE && (fileMode(activeFile) !== "text") !== viewerActive) showFile(activeFile);
     selected = next;
@@ -3240,7 +4045,7 @@ doubled >> Display.`;
   function duplicatePath(path = selected) {
     if (!path || path === SPEC_FILE || isFolder(path)) return;
     if (path === activeFile && editorOwnsFile()) files[path] = getSource();
-    const copy = uniquePath(joinPath(parentOf(path), baseOf(path).replace(/(\.[^.]+)?$/, " のコピー$1")));
+    const copy = uniquePath(joinPath(parentOf(path), baseOf(path).replace(/(\.[^.]+)?$/, L(" のコピー$1", " copy$1"))));
     files[copy] = files[path];
     selected = copy;
     persistFiles();
@@ -3257,14 +4062,14 @@ doubled >> Display.`;
     if (!path || path === SPEC_FILE) return;
     const folder = isFolder(path);
     const ok = await askConfirm(
-      folder ? `フォルダー「${baseOf(path)}」と、その中身を削除しますか？` : `「${baseOf(path)}」を削除しますか？`,
-      "このブラウザーの中だけのファイルです。削除すると元に戻せません",
-      "削除",
+      folder ? L(`フォルダー「${baseOf(path)}」と、その中身を削除しますか？`, `Delete the folder "${baseOf(path)}" and everything in it?`) : L(`「${baseOf(path)}」を削除しますか？`, `Delete "${baseOf(path)}"?`),
+      L("このブラウザーの中だけのファイルです。削除すると元に戻せません", "This file lives only in this browser. Deleting it can't be undone"),
+      L("削除", "Delete"),
     );
     if (!ok) return;
     if (editorOwnsFile()) files[activeFile] = getSource();
     const doomed = (p) => p === path || p.startsWith(`${path}/`);
-    Object.keys(files).filter(doomed).forEach((p) => delete files[p]);
+    Object.keys(files).filter(doomed).forEach((p) => { delete files[p]; unsaved.delete(p); });
     folders = folders.filter((p) => !doomed(p));
     expanded = expanded.filter((p) => !doomed(p));
     openTabs = openTabs.filter((p) => !doomed(p));
@@ -3279,7 +4084,7 @@ doubled >> Display.`;
     persistFiles();
     renderExplorer();
     focusSelectedItem();
-    showToast(folder ? "フォルダーを削除しました" : "ファイルを削除しました");
+    showToast(folder ? L("フォルダーを削除しました", "Folder deleted") : L("ファイルを削除しました", "File deleted"));
   }
 
   async function uploadFiles(fileList, folder = targetFolder()) {
@@ -3298,7 +4103,7 @@ doubled >> Display.`;
   }
 
   function downloadFile(path = activeFile) {
-    if (isFolder(path)) { showToast("フォルダーはダウンロードできません"); return; }
+    if (isFolder(path)) { showToast(L("フォルダーはダウンロードできません", "Folders can't be downloaded")); return; }
     const content = path === SPEC_FILE ? specText : path === activeFile && editorOwnsFile() ? getSource() : files[path];
     const blob = fileBlob(path, content ?? "");
     const link = document.createElement("a");
@@ -3306,7 +4111,7 @@ doubled >> Display.`;
     link.download = baseOf(path);
     link.click();
     URL.revokeObjectURL(link.href);
-    showToast(`${baseOf(path)} をダウンロードしました`);
+    showToast(L(`${baseOf(path)} をダウンロードしました`, `Downloaded ${baseOf(path)}`));
   }
 
   function toggleFolder(path, open) {
@@ -3481,14 +4286,14 @@ doubled >> Display.`;
     link.download = activeFile;
     link.click();
     URL.revokeObjectURL(link.href);
-    showToast(`${activeFile} を保存しました`);
+    showToast(L(`${activeFile} を保存しました`, `Saved ${activeFile}`));
   }
 
   async function loadFile(file) {
     if (!file) return;
     if (viewerActive && activeFile !== SPEC_FILE) { await uploadFiles([file], parentOf(activeFile)); return; }
     setSource(await file.text());
-    showToast(`${file.name} を読み込みました`);
+    showToast(L(`${file.name} を読み込みました`, `Opened ${file.name}`));
   }
 
   async function shareSource() {
@@ -3496,7 +4301,7 @@ doubled >> Display.`;
     const url = new URL(location.href);
     url.hash = `code=${encodeSource(getSource())}`;
     history.replaceState(null, "", url);
-    await copyText(url.href, "共有 URL をコピーしました");
+    await copyText(url.href, L("共有 URL をコピーしました", "Share link copied"));
   }
 
   function changeFont(delta) {
@@ -3507,16 +4312,16 @@ doubled >> Display.`;
     if (editor) editor.setOption("fontSize", next);
     else elements.editorFallback.style.fontSize = `${next}px`;
     localStorage.setItem(STORAGE.fontSize, String(next));
-    showToast(`文字サイズ: ${next}px`);
+    showToast(L(`文字サイズ: ${next}px`, `Font size: ${next}px`));
   }
 
   const THEMES = {
     popcorn: { label: "PopCorn", dark: false, color: "#ffd23f", pixel: true },
-    "popcorn-night": { label: "PopCorn ナイト", dark: true, color: "#172654", pixel: true },
-    "popcorn-xinxin": { label: "芯芯", dark: false, color: "#f5a21f", pixel: true },
-    kao: { label: "かお", dark: false, color: "#ffffff" },
-    dark: { label: "ダーク", dark: true, color: "#181818" },
-    light: { label: "ライト", dark: false, color: "#f8f8f8" },
+    "popcorn-night": { label: L("PopCorn ナイト", "PopCorn Night"), dark: true, color: "#172654", pixel: true },
+    "popcorn-xinxin": { label: L("芯芯", "Xinxin"), dark: false, color: "#f5a21f", pixel: true },
+    kao: { label: L("かお", "Kao"), dark: false, color: "#ffffff" },
+    dark: { label: L("ダーク", "Dark"), dark: true, color: "#181818" },
+    light: { label: L("ライト", "Light"), dark: false, color: "#f8f8f8" },
   };
 
   function updateAceTheme() {
@@ -3647,9 +4452,15 @@ doubled >> Display.`;
   function bindEvents() {
     elements.runButton.addEventListener("click", startRun);
     elements.stopButton.addEventListener("click", stopRun);
+    elements.closeAllTabsButton?.addEventListener("click", () => closeTabs(() => false));
+    elements.saveFileButton?.addEventListener("click", () => window.PopPlayground.save());
+    window.addEventListener("beforeunload", (event) => {
+      if (editorOwnsFile() && files[activeFile] !== undefined) trackUnsaved();
+      if (unsaved.size) { event.preventDefault(); event.returnValue = ""; }
+    });
     elements.formatButton.addEventListener("click", formatSource);
     elements.copyCodeButton.addEventListener("click", () =>
-      copyText(getSource(), "コードをコピーしました"));
+      copyText(getSource(), L("コードをコピーしました", "Code copied")));
     elements.downloadButton.addEventListener("click", downloadSource);
     bindExplorer();
     elements.explorerTab.addEventListener("click", () => switchSidePanel("explorer"));
@@ -3748,24 +4559,14 @@ doubled >> Display.`;
     });
     elements.copyResultButton.addEventListener("click", () => {
       const panels = {
-        output: elements.outputPanel,
         diagnostics: elements.diagnosticsPanel,
         ast: elements.astPanel,
       };
-      copyText(panels[currentResultTab].textContent, "表示内容をコピーしました");
+      copyText(currentResultTab === "output"
+        ? [...elements.terminalLog.children].map((line) => line.textContent).join("\n")
+        : panels[currentResultTab].textContent, L("表示内容をコピーしました", "Output copied"));
     });
-    elements.terminalInputForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-      if (currentInputId === null) return;
-      const value = elements.terminalInput.value;
-      appendOutput(`${elements.terminalPrompt.textContent}${value}`);
-      worker.postMessage({ type: "input-result", id: currentInputId, value });
-      setRunFeedback("running", "実行中…");
-      currentInputId = null;
-      elements.terminalInput.value = "";
-      elements.terminalInputForm.hidden = true;
-      elements.resultBody.classList.remove("input-active");
-    });
+    bindTerminal();
     bindTabKeyboard(
       document.querySelector(".side-tabs"),
       ".side-tab",
@@ -3833,11 +4634,12 @@ doubled >> Display.`;
     download: downloadFile,
     upload: () => elements.uploadInput.click(),
     openLocal: () => elements.fileInput.click(),
-    copyPath: (path) => copyText(path, "パスをコピーしました"),
-    copyCode: () => copyText(getSource(), "コードをコピーしました"),
+    copyPath: (path) => copyText(path, L("パスをコピーしました", "Path copied")),
+    copyCode: () => copyText(getSource(), L("コードをコピーしました", "Code copied")),
     share: shareSource,
     run: startRun,
     stop: stopRun,
+    openTerminal,
     format: formatSource,
     fontSize: changeFont,
     showPanel: (name) => { setResultCollapsed(false); selectResultTab(name); if (compactViewport.matches) openMobileResultDrawer({ expanded: true }); },
@@ -3851,9 +4653,15 @@ doubled >> Display.`;
     goToLine: goToSourceLine,
     examples: () => examples,
     openSample,
-    save: () => { clearTimeout(saveTimer); persistFiles(); setDirty(false); elements.saveStatus.textContent = "保存しました"; showToast(`${baseOf(activeFile)} を保存しました`); },
+    save: () => { clearTimeout(saveTimer); if (saveFiles([activeFile])) showToast(L(`${baseOf(activeFile)} を保存しました`, `Saved ${baseOf(activeFile)}`)); },
     downloadSource,
     toast: showToast,
+    secrets: {
+      names: () => Object.keys(loadSecrets()).sort(),
+      get: (name) => loadSecrets()[name] ?? null,
+      set: setSecret,
+      remove: removeSecret,
+    },
   };
 
   applyTheme(localStorage.getItem(STORAGE.theme) || "popcorn", false);

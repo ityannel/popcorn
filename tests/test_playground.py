@@ -35,7 +35,7 @@ def test_playground_uses_the_current_runtime_and_specification():
     assert 'cache: "no-store"' in application
     assert "handleLessonResult" in application
     assert '"lessons": public_lessons()' in worker
-    assert '"gallery": public_gallery()' in worker
+    assert '"gallery": public_gallery("${LANG}")' in worker
     assert "friendlySpecificationExamples" in application
 
 

@@ -19,6 +19,7 @@ from pathlib import Path
 from .ast_nodes import FunctionCallNode, FunctionDefNode
 from .environment import Environment
 from .evaluator import Evaluator, EvaluatorError, PopCornError
+from .i18n import t
 from .lexer import Lexer, LexerError
 from .parser import ParseError, Parser
 
@@ -73,9 +74,9 @@ def _describe_error(exc: BaseException) -> tuple[str, str, int | None]:
         return ERROR, format_error(exc), getattr(exc, "line", None)
     name = type(exc).__name__
     if name == "ReturnException":
-        return ERROR, "RuntimeError: Return は pop で定義した関数の中でのみ使用できます。", None
+        return ERROR, t("RuntimeError: Return は pop で定義した関数の中でのみ使用できます。", "RuntimeError: Return can only be used inside a function defined with pop."), None
     if name == "BreakException":
-        return ERROR, "RuntimeError: Break は Loop の中でのみ使用できます。", None
+        return ERROR, t("RuntimeError: Break は Loop の中でのみ使用できます。", "RuntimeError: Break can only be used inside Loop."), None
     return ERROR, f"SystemError: {exc}", None
 
 
@@ -93,7 +94,7 @@ async def run_defined_tests(evaluator: Evaluator, program) -> list[CaseResult]:
         if func.params:
             results.append(CaseResult(
                 func.name, ERROR,
-                "テスト関数は引数をとりません。「pop {0}:」のように書きます。".format(func.name),
+                t("テスト関数は引数をとりません。「pop {0}:」のように書きます。", "Test functions take no arguments. Write \"pop {0}:\".").format(func.name),
                 func.line,
             ))
             continue
@@ -111,7 +112,13 @@ async def run_defined_tests(evaluator: Evaluator, program) -> list[CaseResult]:
     return results
 
 
-async def run_test_source(source: str, path: str = "<source>", args: list[str] | None = None) -> FileResult:
+async def run_test_source(
+    source: str,
+    path: str = "<source>",
+    args: list[str] | None = None,
+    *,
+    files: dict[str, str] | None = None,
+) -> FileResult:
     result = FileResult(path)
     try:
         tokens = Lexer(source).tokenize()
@@ -124,6 +131,10 @@ async def run_test_source(source: str, path: str = "<source>", args: list[str] |
     evaluator = Evaluator()
     evaluator.script_args = list(args or [])
     evaluator.source_path = path
+    if files is not None:  # Playground のファイル
+        from .modules import VirtualModuleLoader
+
+        evaluator.module_loader = VirtualModuleLoader(files)
     # Use で読み込むファイルは、テストファイルからの相対パスで探す（Use があるとき）
     module_loader = getattr(evaluator, "module_loader", None)
     if module_loader is not None and path != "<source>":
@@ -159,7 +170,7 @@ def _indent(text: str, prefix: str) -> str:
 
 
 def format_case(case: CaseResult) -> str:
-    where = f"（{case.line} 行目）" if case.line else ""
+    where = t(f"（{case.line} 行目）", f" (line {case.line})") if case.line else ""
     if case.status == PASSED:
         return f"  ✓ {case.name}"
     mark = "✗" if case.status == FAILED else "!"
@@ -167,7 +178,11 @@ def format_case(case: CaseResult) -> str:
 
 
 def format_tap_warning(tap_lines: list[int]) -> str:
-    where = "、".join(f"{line} 行目" for line in sorted(set(tap_lines)))
+    lines = sorted(set(tap_lines))
+    if t("ja", "en") == "en":
+        where = ", ".join(str(line) for line in lines)
+        return f"  ⚠ A >?> for checking is still here (line {where}). Change it back to >> when you are done"
+    where = "、".join(f"{line} 行目" for line in lines)
     return f"  ⚠ 確認用の >?> が残っています（{where}）。確認が終わったら >> に戻しましょう"
 
 
@@ -176,12 +191,12 @@ def format_file_result(result: FileResult) -> str:
     if result.tap_lines:
         lines.append(format_tap_warning(result.tap_lines))
     if result.error is not None:
-        where = f"（{result.error_line} 行目）" if result.error_line else ""
-        lines.append(f"  ! ファイルを実行できませんでした{where}")
+        where = t(f"（{result.error_line} 行目）", f" (line {result.error_line})") if result.error_line else ""
+        lines.append(t(f"  ! ファイルを実行できませんでした{where}", f"  ! Could not run the file{where}"))
         lines.append(_indent(result.error, "      "))
         return "\n".join(lines)
     if not result.cases:
-        lines.append("  テストが見つかりません（「pop TestAdd:」のように、名前が Test で始まる関数を書きます）")
+        lines.append(t("  テストが見つかりません（「pop TestAdd:」のように、名前が Test で始まる関数を書きます）", "  No tests found (write a function whose name starts with Test, like \"pop TestAdd:\")"))
     lines.extend(format_case(case) for case in result.cases)
     return "\n".join(lines)
 
@@ -192,6 +207,16 @@ def format_summary(results: list[FileResult]) -> str:
     failed = sum(result.count(FAILED) for result in results)
     errors = sum(result.count(ERROR) for result in results)
     broken = sum(1 for result in results if result.error is not None)
+    if t("ja", "en") == "en":
+        parts = [f"{passed} of {total} passed"]
+        if failed:
+            parts.append(f"{failed} failed")
+        if errors:
+            parts.append(f"{errors} errors")
+        if broken:
+            parts.append(f"{broken} files could not run")
+        verdict = "All passed 🎉" if total and passed == total and not broken else "Some things need fixing"
+        return f"Result: {', '.join(parts)}. {verdict}"
     parts = [f"{total} 件中 {passed} 件成功"]
     if failed:
         parts.append(f"{failed} 件失敗")
@@ -208,17 +233,73 @@ async def run_test_paths(targets: list[Path], out=None) -> int:
     out = out or sys.stdout
     files = collect_test_files(targets)
     if not files:
-        print("テストファイルが見つかりません。名前が _test.pop で終わるファイルを作るか、ファイルを指定してください。", file=out)
+        print(no_test_files(), file=out)
         return 1
 
-    results = []
-    for index, path in enumerate(files):
+    async def run(path: Path) -> FileResult:
         try:
             source = path.read_text(encoding="utf-8")
         except OSError as exc:
-            result = FileResult(str(path), error=f"IOError: {exc}")
-        else:
-            result = await run_test_source(source, str(path))
+            return FileResult(str(path), error=f"IOError: {exc}")
+        return await run_test_source(source, str(path))
+
+    return await _report(files, run, out)
+
+
+def no_test_files() -> str:
+    return t(
+        "テストファイルが見つかりません。名前が _test.pop で終わるファイルを作るか、ファイルを指定してください。",
+        "No test files found. Create a file whose name ends with _test.pop, or name a file.",
+    )
+
+
+def collect_virtual_test_files(targets: list[str], files: dict[str, str]) -> list[str] | str:
+    """Playground 版の collect_test_files。見つからないパスがあれば、そのパスを返す。"""
+    import posixpath
+
+    names = sorted(name for name, source in files.items() if isinstance(source, str))
+    found: list[str] = []
+    for target in targets or ["."]:
+        key = posixpath.normpath(target.lstrip("/"))
+        if key in files:
+            found.append(key)
+            continue
+        prefix = "" if key == "." else key + "/"
+        inside = [name for name in names if name.startswith(prefix)]
+        if not inside:
+            return target
+        found.extend(
+            name for name in inside
+            if name.endswith(TEST_FILE_SUFFIXES)
+            and not any(part.startswith(".") for part in name[len(prefix):].split("/"))
+        )
+    return found
+
+
+async def run_virtual_test_paths(targets: list[str], files: dict[str, str], out=None) -> int:
+    """Playground の `popcorn test`。ディスクの代わりに files（パス -> 中身）から読む。"""
+    out = out or sys.stdout
+    found = collect_virtual_test_files(targets, files)
+    if isinstance(found, str):
+        print(t(f"IOError: '{found}' というファイルもフォルダーもありません", f"IOError: no file or folder named '{found}'"), file=out)
+        return 1
+    if not found:
+        print(no_test_files(), file=out)
+        return 1
+
+    async def run(path: str) -> FileResult:
+        source = files[path]
+        if not isinstance(source, str) or source.startswith("data:"):
+            return FileResult(path, error=t("IOError: テキストのファイルではありません", "IOError: not a text file"))
+        return await run_test_source(source, path, files=files)
+
+    return await _report(found, run, out)
+
+
+async def _report(paths, run, out) -> int:
+    results = []
+    for index, path in enumerate(paths):
+        result = await run(path)
         results.append(result)
         if index:
             print(file=out)
@@ -228,7 +309,6 @@ async def run_test_paths(targets: list[Path], out=None) -> int:
     print(format_summary(results), file=out)
     total = sum(len(result.cases) for result in results)
     return 0 if total and all(result.ok for result in results) else 1
-
 
 
 async def run_tests_after_program(evaluator: Evaluator, source: str) -> dict | None:
@@ -241,7 +321,7 @@ async def run_tests_after_program(evaluator: Evaluator, source: str) -> dict | N
     program = Parser(tokens).parse()
     if not find_test_functions(program):
         return None
-    result = FileResult("テスト")
+    result = FileResult(t("テスト", "Tests"))
     result.tap_lines = [tok.line for tok in tokens if tok.type == "STREAM_OP" and tok.value == ">?>"]
     result.cases = await run_defined_tests(evaluator, program)
     print()
@@ -251,5 +331,8 @@ async def run_tests_after_program(evaluator: Evaluator, source: str) -> dict | N
     passed = result.count(PASSED)
     error = None
     if passed != total:
-        error = f"AssertionError: テストが {total - passed} 件、成功しませんでした（{total} 件中 {passed} 件成功）"
+        error = t(
+            f"AssertionError: テストが {total - passed} 件、成功しませんでした（{total} 件中 {passed} 件成功）",
+            f"AssertionError: {total - passed} test{'s' if total - passed != 1 else ''} did not pass ({passed} of {total} passed)",
+        )
     return {"passed": passed, "total": total, "error": error}

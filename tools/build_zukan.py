@@ -63,7 +63,6 @@ ENTRIES = {
     "Break": ("Loop をここで終える", "End a Loop here", "0 >> Loop:\n    @ >> Break when @ >= 3.\n    @ + 1.", None),
     # 数
     "Add": ("足す・つなげる", "Add or join", "(2, 3) >> Add.", None),
-    "Div": ("割り算（整数）", "Whole-number division", "(17, 5) >> Div.", None),
     "Sum": ("合計", "Total", "[1, 2, 3] >> Sum.", None),
     "Average": ("平均", "Average", "[70, 80, 90] >> Average.", None),
     "Max": ("いちばん大きい", "The biggest", "[3, 9, 4] >> Max.", None),
@@ -229,7 +228,7 @@ ENTRIES = {
     "UrlDecode": ("URL の書き方を戻す", "Decode from URLs", None, None),
     "EscapeHtml": ("HTML 用に安全にする", "Make safe for HTML", None, None),
     "Sha256": ("ハッシュ値", "SHA-256 hash", None, None),
-    "Uuid": ("世界にひとつの ID", "A unique ID", "null >> Uuid.", ("\"3f2b9c1e-…\" など", "e.g. \"3f2b9c1e-…\"")),
+    "Uuid": ("世界にひとつの ID", "A unique ID", "Uuid.", ("\"3f2b9c1e-…\" など", "e.g. \"3f2b9c1e-…\"")),
     "QueryString": ("URL の ? のうしろの形に", "To a query string", None, None),
     "ParseQuery": ("URL の ? のうしろを読む", "Read a query string", None, None),
     # 時間
@@ -285,7 +284,6 @@ Try / Catch | Any | Block | Any
 Return | Any | - | Any
 Break | Any | - | Any
 Add | (Num, Num) | - | Num
-Div | (Num, Num) | - | Num
 Sum | List | - | Num
 Average | List | - | Num
 Max | List | - | Num
@@ -448,7 +446,7 @@ UrlEncode | Str | - | Str
 UrlDecode | Str | - | Str
 EscapeHtml | Str | - | Str
 Sha256 | Str | - | Str
-Uuid | null | - | Str
+Uuid | - | - | Str
 QueryString | Dict | - | Str
 ParseQuery | Str | - | Dict
 Now | - | - | Dict
@@ -500,7 +498,6 @@ ALTS = {
     "Return": ["5", "-3"],
     "Break": ["2", "10"],
     "Add": ["(10, -4)", '("pop", "corn")'],
-    "Div": ["(20, 4)", "(7, 2)"],
     "Sum": ["[10, 20, 30]", "[]"],
     "Average": ["[1, 2]", "[100]"],
     "Max": ["[-1, -5]", "[42]"],

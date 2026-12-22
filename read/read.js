@@ -3,6 +3,10 @@
 // 読めたら枠のまわりを光が回り、ふるえて音が鳴る。おわりブロックを読んだら、
 // Playground と同じワーカー（本物の PopCorn インタプリタ）で実行して結果を見せる。
 // ブロックの中身は ../puzzle/puzzle-data.json（スキャン・パズルと同じカード）。
+//
+// 3D プリントのピースは「写真で読む」（まるいシャッター）でも読める。ならべたピースを上から撮ると、
+// 表の白い文字と本体の色から、どのピースがどの順かを見分ける（vision.js）。裏返して QR を読まなくてよい。
+// QR はそのまま読みつづけるので、写真でうまく読めないとき（古い白いピースなど）は QR でもよい。
 (() => {
   "use strict";
 
@@ -15,6 +19,9 @@
   const IDLE_RESET_MS = 40000;
   const RESULT_RESET_MS = 90000;
   const KIND_COLOR = { value: "#ffd23f", tool: "#5b8cff", end: "#ff4f8b" };
+  // 3D プリントのピースの本体の色（写真の上に重ねる枠の色）
+  const PIECE_COLOR = { value: "#3fcf6b", tool: "#5b8cff", end: "#ff4f8b" };
+  const DEBUG = new URLSearchParams(location.search).has("debug");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let data = null;
@@ -34,6 +41,8 @@
   let lastActionAt = Date.now();
   let audio = null;
   let wakeLock = null;
+  let vision = null; // 写真で読むためのテンプレート（../puzzle/kit3d/vision.json）
+  let shooting = false;
 
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -106,39 +115,11 @@
     return seq.map((id) => blocks.get(id).code).join(" ");
   }
 
-  // ---------- 枠の演出 ----------
-  // 枠のまわりの線。光が回るのは上のまんなかから時計回り
-  function ringPath(x, y, w, h, r) {
-    const cx = x + w / 2;
-    return [
-      `M ${cx} ${y}`,
-      `H ${x + w - r}`, `A ${r} ${r} 0 0 1 ${x + w} ${y + r}`,
-      `V ${y + h - r}`, `A ${r} ${r} 0 0 1 ${x + w - r} ${y + h}`,
-      `H ${x + r}`, `A ${r} ${r} 0 0 1 ${x} ${y + h - r}`,
-      `V ${y + r}`, `A ${r} ${r} 0 0 1 ${x + r} ${y}`,
-      "Z",
-    ].join(" ");
-  }
-
-  function sizeRing() {
-    const frame = $("frame");
-    const w = frame.offsetWidth + 12;
-    const h = frame.offsetHeight + 12;
-    const svg = $("ring");
-    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-    const d = ringPath(6, 6, w - 12, h - 12, 0);
-    for (const path of svg.querySelectorAll("path")) path.setAttribute("d", d);
-  }
-
-  // 読めたとき：光が枠のまわりをぬるっと 1 周して、枠全体が光ってから消える
+  // ---------- 読めたときの演出 ----------
+  // カメラの上に枠は描かない（見えない .frame は、QR を読む場所（画面のまんなか）と、名前を出す場所に使う）
+  // 読めたとき：読んだブロックの名前が画面のまんなかにふわっと出て消える
   function celebrateRead(block) {
     const color = KIND_COLOR[block.kind];
-    const comet = $("ringComet");
-    const trail = $("ringTrail");
-    comet.style.stroke = color;
-    trail.style.stroke = color;
-    for (const c of document.querySelectorAll(".corner")) c.style.borderColor = color;
-    setTimeout(() => { for (const c of document.querySelectorAll(".corner")) c.style.borderColor = ""; }, 900);
 
     const label = $("frameLabel");
     label.textContent = displayCode(block);
@@ -146,32 +127,9 @@
     label.style.background = color === KIND_COLOR.tool ? "#e8efff" : "#fffdf6";
 
     if (reducedMotion) {
-      comet.animate([{ opacity: 1, strokeDasharray: "100 0" }, { opacity: 0, strokeDasharray: "100 0" }], { duration: 700 });
       label.animate([{ opacity: 1, transform: "translate(-50%, -50%) scale(1)" }, { opacity: 0, transform: "translate(-50%, -50%) scale(1)" }], { duration: 900 });
       return;
     }
-    const ease = "cubic-bezier(0.65, 0, 0.25, 1)";
-    // 頭（短い光）が 1 周しながら伸びて、最後に枠いっぱいになる
-    comet.animate([
-      { opacity: 0, strokeDasharray: "4 96", strokeDashoffset: 0 },
-      { opacity: 1, strokeDasharray: "26 74", strokeDashoffset: -30, offset: 0.25 },
-      { opacity: 1, strokeDasharray: "60 40", strokeDashoffset: -100, offset: 0.7 },
-      { opacity: 1, strokeDasharray: "100 0", strokeDashoffset: -130, offset: 0.82 },
-      { opacity: 0, strokeDasharray: "100 0", strokeDashoffset: -130 },
-    ], { duration: 1150, easing: ease });
-    trail.animate([
-      { opacity: 0, strokeDasharray: "2 98", strokeDashoffset: 6 },
-      { opacity: 0.9, strokeDasharray: "30 70", strokeDashoffset: -24, offset: 0.3 },
-      { opacity: 0.9, strokeDasharray: "100 0", strokeDashoffset: -124, offset: 0.8 },
-      { opacity: 0, strokeDasharray: "100 0", strokeDashoffset: -124 },
-    ], { duration: 1250, easing: ease });
-    // 枠がぷにっと弾む
-    $("frame").animate([
-      { transform: "translateY(-4dvh) scale(1)" },
-      { transform: "translateY(-4dvh) scale(1.045)", offset: 0.22 },
-      { transform: "translateY(-4dvh) scale(0.985)", offset: 0.5 },
-      { transform: "translateY(-4dvh) scale(1)" },
-    ], { duration: 620, easing: "ease-out", composite: "replace" });
     // 読んだブロックの名前がふわっと出て消える
     label.animate([
       { opacity: 0, transform: "translate(-50%, -50%) scale(0.6)" },
@@ -436,6 +394,191 @@
     }
   }
 
+  // ---------- 写真で読む ----------
+  const SNAP_MAX = 2400; // 写真の長いほうをこれ以下にして見分ける（大きすぎると遅い）
+  const SNAP_SHOW_MS = 1900;
+  let snapTimer = 0;
+
+  function updateShutter() {
+    $("shutterBtn").disabled = !vision || !stream || shooting;
+  }
+
+  // できれば本物の写真（ImageCapture。Android の Chrome など）、だめなら動画の 1 コマ
+  // 写真のもと。ふだんは画面に見えている動画の 1 コマ（見えているとおりに読める）。
+  // 読めないピースがあったら、カメラの写真（takePhoto。画素が多い）や、少しあとのコマでもう一度読む
+  function videoFrame() {
+    const video = $("video");
+    if (video.readyState < 2 || !video.videoWidth) return null;
+    return video;
+  }
+
+  async function takePhoto() {
+    const track = stream && stream.getVideoTracks()[0];
+    if (!track || !("ImageCapture" in window) || facing === "user") return null;
+    try {
+      const cap = new window.ImageCapture(track);
+      const blob = await Promise.race([
+        // 暗い部屋でフラッシュが光ると、文字が照り返しで消えるので切る
+        cap.takePhoto({ fillLightMode: "off" }).catch(() => cap.takePhoto()),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 2500)),
+      ]);
+      return await createImageBitmap(blob);
+    } catch {
+      return null;
+    }
+  }
+
+  // 結果のよさ: 読めたピースがぜんぶ id つきか、そのうえで読めたピースの数と合い方
+  function goodness(result) {
+    const ps = result.pieces;
+    if (!ps.length) return -1;
+    const known = ps.filter((p) => p.id).length;
+    const score = ps.reduce((a, p) => a + (p.id ? p.score : 0), 0);
+    return (known === ps.length ? 1000 : 0) + (result.clipped ? 0 : 500) + known * 10 + score;
+  }
+
+  // これ以上とりなおさなくてよい結果: はみ出しがなく、全部読めて、値とおわりの両方がある（そのまま動かせる）
+  const complete = (result) => !result.clipped && result.pieces.length > 0 && result.pieces.every((p) => p.id)
+    && result.pieces.some((p) => p.kind === "value") && result.pieces.some((p) => p.kind === "end");
+
+  function toImageData(source) {
+    const sw = source.videoWidth || source.width;
+    const sh = source.videoHeight || source.height;
+    const s = Math.min(1, SNAP_MAX / Math.max(sw, sh));
+    const c = document.createElement("canvas");
+    c.width = Math.round(sw * s);
+    c.height = Math.round(sh * s);
+    const cx = c.getContext("2d", { willReadFrequently: true });
+    cx.drawImage(source, 0, 0, c.width, c.height);
+    return { canvas: c, image: cx.getImageData(0, 0, c.width, c.height) };
+  }
+
+  async function shoot(fileBlob) {
+    if (shooting || !vision || running || !$("sheet").hidden) return;
+    ensureAudio();
+    shooting = true;
+    $("shutterBtn").classList.add("busy");
+    updateShutter();
+    try {
+      const tries = fileBlob
+        ? [async () => createImageBitmap(fileBlob)]
+        : [async () => videoFrame(), takePhoto, async () => { await new Promise((r) => setTimeout(r, 120)); return videoFrame(); }];
+      let best = null;
+      for (const get of tries) {
+        const source = await get();
+        if (!source) continue;
+        const { canvas: photo, image } = toImageData(source);
+        // ボタンの絵が変わるのを先に見せてから、重い計算をする
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+        const result = window.PopCornVision.recognize(image, vision);
+        if (DEBUG) console.log("[vision]", photo.width, photo.height, JSON.stringify(result.rows), JSON.stringify(result.pieces.map((q) => [q.guess, q.score, q.margin])));
+        if (!best || goodness(result) > goodness(best.result)) best = { photo, result };
+        if (complete(result)) break;
+      }
+      if (!best) return;
+      const { photo, result } = best;
+      showSnap(photo, result);
+      applyPhoto(result);
+    } catch (e) {
+      if (DEBUG) console.error(e);
+      reject("もう一度とってね");
+    } finally {
+      shooting = false;
+      $("shutterBtn").classList.remove("busy");
+      updateShutter();
+    }
+  }
+
+  // 撮った絵（画面いっぱい・object-fit: cover と同じ）に、見分けたピースの枠と名前を重ねる
+  function showSnap(photo, result) {
+    const snap = $("snap");
+    const box = $("reader").getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    snap.width = Math.round(box.width * dpr);
+    snap.height = Math.round(box.height * dpr);
+    const g = snap.getContext("2d");
+    const scale = Math.max(snap.width / photo.width, snap.height / photo.height);
+    const ox = (snap.width - photo.width * scale) / 2;
+    const oy = (snap.height - photo.height * scale) / 2;
+    g.drawImage(photo, ox, oy, photo.width * scale, photo.height * scale);
+    g.fillStyle = "rgb(15 26 61 / 35%)";
+    g.fillRect(0, 0, snap.width, snap.height);
+    const P = ([x, y]) => [ox + x * scale, oy + y * scale];
+    g.lineJoin = "round";
+    for (const p of result.pieces) {
+      const pts = p.corners.map(P);
+      g.beginPath();
+      pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.closePath();
+      g.lineWidth = 5 * dpr;
+      g.strokeStyle = p.id ? PIECE_COLOR[p.kind] || "#fff" : "#f0384f";
+      g.setLineDash(p.id ? [] : [10 * dpr, 8 * dpr]);
+      g.stroke();
+      // 名前
+      const cx = pts.reduce((a, q) => a + q[0], 0) / 4;
+      const cy = pts.reduce((a, q) => a + q[1], 0) / 4;
+      const b = p.id && blocks.get(p.id);
+      const text = b ? displayCode(b) : "?";
+      g.setLineDash([]);
+      g.font = `${Math.round(15 * dpr)}px DotGothic16, monospace`;
+      const tw = g.measureText(text).width + 14 * dpr;
+      const th = 26 * dpr;
+      g.fillStyle = p.id ? "#fff6e3" : "#f0384f";
+      g.fillRect(cx - tw / 2, cy - th / 2, tw, th);
+      g.lineWidth = 3 * dpr;
+      g.strokeStyle = "#13204a";
+      g.strokeRect(cx - tw / 2, cy - th / 2, tw, th);
+      g.fillStyle = p.id ? "#13204a" : "#fff";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(text, cx, cy + 1);
+      if (DEBUG) {
+        g.font = `${Math.round(11 * dpr)}px monospace`;
+        g.fillStyle = "#fff";
+        g.fillText(`${p.guess || "-"} ${p.score} / ${p.margin}`, cx, cy + th);
+      }
+    }
+    snap.classList.toggle("front", facing === "user");
+    snap.classList.remove("out");
+    snap.hidden = false;
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(() => {
+      snap.classList.add("out");
+      snapTimer = setTimeout(() => { snap.hidden = true; }, 380);
+    }, DEBUG ? SNAP_SHOW_MS * 3 : SNAP_SHOW_MS);
+  }
+
+  // 見分けた結果をプログラムにする
+  function applyPhoto(result) {
+    const pieces = result.pieces;
+    if (!pieces.length) return reject("ピースが見つからない。上から とってね");
+    if (pieces.some((p) => !p.id)) {
+      return reject(result.clipped ? "はみ出したピースがある。少しはなれて とってね" : "読めないピース（?）がある。真上から明るいところで とってね");
+    }
+    const ids = pieces.map((p) => p.id).filter((id) => blocks.has(id));
+    const hasValue = ids.some((id) => kindOf(id) === "value");
+    const hasEnd = ids.some((id) => kindOf(id) === "end");
+    if (hasValue && hasEnd) {
+      // つないだ列をまるごと撮った: 写真の順でプログラムにする（前に読んだものは捨てる）
+      const values = ids.filter((id) => kindOf(id) === "value");
+      const ends = ids.filter((id) => kindOf(id) === "end");
+      if (values.length > 1) return reject("値は 1 つだけ");
+      if (ends.length > 1) return reject("おわりは 1 つだけ");
+      reads = [...values, ...ids.filter((id) => kindOf(id) === "tool"), ...ends];
+      lastActionAt = Date.now();
+      lastRead = { id: null, at: 0 };
+      const last = blocks.get(reads[reads.length - 1]);
+      celebrateRead(last);
+      soundRead(reads.length - 1);
+      buzz([30, 60, 30, 60, 90]);
+      renderProgram(reads[reads.length - 1]);
+      setTimeout(run, 650);
+      return;
+    }
+    // 1 つ・とちゅうまで: QR で読んだのと同じように、1 つずつ足す
+    for (const id of ids) addBlock(id);
+  }
+
   // ---------- カメラ ----------
   let facing = "environment";
   try { if (new URLSearchParams(location.search).get("cam") === "front") facing = "user"; } catch { /* そのまま */ }
@@ -455,6 +598,7 @@
     flipping = true;
     if (stream) for (const track of stream.getTracks()) track.stop();
     stream = null;
+    updateShutter();
     facing = facing === "user" ? "environment" : "user";
     await start();
     flipping = false;
@@ -481,7 +625,6 @@
     // インカメは鏡のように見せる（枠はまんなかなので読む場所は変わらない）
     video.classList.toggle("front", facing === "user");
     await video.play().catch(() => {});
-    sizeRing();
     if ("BarcodeDetector" in window) {
       try {
         const formats = await window.BarcodeDetector.getSupportedFormats();
@@ -489,6 +632,7 @@
       } catch { detector = null; }
     }
     keepAwake();
+    updateShutter();
     scanLoop();
   }
 
@@ -604,6 +748,14 @@
       const kit = await (await fetch("../puzzle/kit3d/kit.json", { cache: "no-cache" })).json();
       for (const b of kit.cards) if (!blocks.has(b.id)) blocks.set(b.id, b);
     } catch (e) { /* なくてもよい */ }
+    // 写真で読むためのテンプレート。なければシャッターは使えないまま（QR は使える）
+    try {
+      if (window.PopCornVision) {
+        const v = await (await fetch("../puzzle/kit3d/vision.json", { cache: "no-cache" })).json();
+        vision = window.PopCornVision.prepare(v);
+      }
+    } catch (e) { vision = null; }
+    updateShutter();
     renderProgram();
     startWorker();
 
@@ -612,13 +764,20 @@
     $("startBtn").addEventListener("click", () => { ensureAudio(); start(); });
     $("clearBtn").addEventListener("click", reset);
     $("flipBtn").addEventListener("click", flipCamera);
+    $("shutterBtn").addEventListener("click", () => shoot());
+    if (DEBUG) {
+      $("pickBtn").hidden = false;
+      $("pickFile").addEventListener("change", (event) => {
+        const file = event.target.files && event.target.files[0];
+        event.target.value = "";
+        if (file) shoot(file);
+      });
+    }
     $("againBtn").addEventListener("click", reset);
     $("sheetInput").addEventListener("submit", (event) => {
       event.preventDefault();
       answerInput($("sheetInputBox").value);
     });
-    sizeRing();
-    window.addEventListener("resize", sizeRing);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "visible") return;
       if (stream) keepAwake();

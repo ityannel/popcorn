@@ -32,6 +32,19 @@ answer >> Display.
 
 `//` から行末まではコメントとして無視されます。
 
+長い説明は `//:` で始めて、その下に字下げして書きます。`//:` の行より深く字下げした行（と、その間の空行）は、まとめてコメントになります。字下げが `//:` の行と同じか浅い行に戻ったところで終わります。`:` のブロックと同じ読み方なので、閉じる印はありません。
+
+```
+//: ダイクストラ法（最短経路）を書く。
+    popcorn examples/dijkstra.pop
+
+    グラフは「隣接リスト」で表す。
+42 >> answer.
+answer >> Display.
+```
+
+`//:` が複数行のコメントを始めるのは、行の先頭（字下げのあと）に書いたときだけです。`x >> y. //: メモ` のように文のあとに書いたものは、ふつうの 1 行のコメントです。
+
 ### ソースと字句
 
 ソースコードは UTF-8 の文字列として読み込みます。字句解析は先頭から進み、空白・タブ・改行・コメントをトークンの区切りとして扱います。ただし文字列リテラルの中では、これらもそのまま文字の一部になります。
@@ -208,7 +221,6 @@ Null  Bool  Num  Str  List  Dict  Tuple
 | ストリーム | `Loop` | 任意の状態値と反復用ブロック | `Break` まで状態値を更新し続け、`Break` に渡した値を返します。 |
 | ストリーム | `Try` / `Catch` | 任意の値と本体・捕捉ブロック | 本体でエラーが起きたとき、`Catch` で受け取って回復値を返します。 |
 | 数値 | `Add` | `(left, right)` | 2つの値を `+` で足すか連結します。 |
-| 数値 | `Div` | `(left, right)` | 2つの整数値（小数部のない `Num`）を 0 の方向へ切り捨てて整数除算した `Num` を返します。0 除算は `RuntimeError`。 |
 | 数値 | `Sum` | 数値だけの `List` または値リスト | 合計を返します。空 `List` は `0`。 |
 | 数値 | `Average` | 数値だけの空でない `List` または値リスト | 平均を `Num` で返します。空 `List` は `RuntimeError`。 |
 | 数値 | `Max` | 数値だけ、または `Str` だけの、空でない `List` または値リスト | 最大値を返します。`(3, 5) >> Max` や `3 >> Max(5)` のように、値リストでも書けます。空 `List` は `RuntimeError`。 |
@@ -371,8 +383,8 @@ Null  Bool  Num  Str  List  Dict  Tuple
 | 入出力 | `ReadFile` | ファイルパスを表す `Str` | ローカルファイルの中身を UTF-8 の `Str` で返します。失敗時は `IOError`。外部効果あり。 |
 | 入出力 | `WriteFile` | `(content, path)` | 内容をファイルへ書き込み、`content` をそのまま返します。失敗時は `IOError`。外部効果あり。 |
 | 入出力 | `Fetch` | URL を表す `Str` | HTTP GET の応答本文を `Str` で返します。通信失敗や 4xx/5xx は `NetworkError`。外部効果あり。 |
-| 入出力 | `Env` | 環境変数の名前（`Str`） | その値の `Str` を返します。設定されていなければ `null`。ブラウザの Playground には環境変数がないので、いつも `null` です。外部効果あり。 |
-| 入出力 | `Args` | 入力は使いません | コマンドラインで、ファイル名のあとに書いた引数の `Str` の `List` を返します（`popcorn script.pop a b` なら `["a", "b"]`）。Playground では、いつも `[]` です。外部効果あり。 |
+| 入出力 | `Env` | 環境変数の名前（`Str`） | その値の `Str` を返します。設定されていなければ `null`。ブラウザの Playground には環境変数がないので、代わりに設定の「秘密の値」を読みます（PC の環境変数は見えません）。外部効果あり。 |
+| 入出力 | `Args` | 入力は使いません | コマンドラインで、ファイル名のあとに書いた引数の `Str` の `List` を返します（`popcorn script.pop a b` なら `["a", "b"]`）。Playground でも、ターミナルで `popcorn main.pop a b` と打てば同じです（実行ボタンで動かしたときは `[]`）。外部効果あり。 |
 | 入出力 | `PostFetch` | `(body, url)` または `(body, url, headers)` | HTTP POST を送り、応答本文を `Str` で返します。`headers` を省くと `{}` になります。通信失敗や 4xx/5xx は `NetworkError`。外部効果あり。 |
 | 入出力 | `HttpRequest` | `(method, url, headers, body)` | 任意の HTTP リクエストを送り、`{"status": Num, "headers": Dict, "body": Str}` を返します。通信できないときだけ `NetworkError`。外部効果あり。 |
 | 制御 | `Return` | 任意の値 | いちばん内側の `pop` 関数を終わらせ、入力値を関数の結果にします。関数外では `RuntimeError`。 |
@@ -393,7 +405,7 @@ Null  Bool  Num  Str  List  Dict  Tuple
 | 変換 | `UrlDecode` | `Str` | `%` 記号の書き方を、もとの文字に戻した `Str` を返します。例：`"a%20b%26c" >> UrlDecode` は `"a b&c"`。 |
 | 変換 | `EscapeHtml` | `Str` | `<` `>` `&` `"` `'` を、HTML の中で安全な書き方に替えた `Str` を返します。例：`"<b>&</b>" >> EscapeHtml` は `"&lt;b&gt;&amp;&lt;/b&gt;"`。 |
 | 変換 | `Sha256` | `Str` | UTF-8 にして SHA-256 を取った、16 進の `Str`（64 文字）を返します。例：`"abc" >> Sha256` は `"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"`。 |
-| 変換 | `Uuid` | 入力は使いません | ランダムな UUID（`xxxxxxxx-xxxx-…` の `Str`）を返します。外部効果あり（毎回ちがう）。例：`null >> Uuid >> Length` は `36`。 |
+| 変換 | `Uuid` | 入力は使いません | ランダムな UUID（`xxxxxxxx-xxxx-…` の `Str`）を返します。外部効果あり（毎回ちがう）。例：`Uuid >> Length` は `36`。 |
 | 変換 | `QueryString` | `Dict` | キーと値を `a=1&b=2` の形の `Str` にします（値は `Str` 変換して URL 用に書き換えます）。値が `List` の `Dict` は使えません。例：`{"q": "pop corn", "page": 2} >> QueryString` は `"q=pop%20corn&page=2"`。 |
 | 変換 | `ParseQuery` | `Str`（`a=1&b=2`、先頭の `?` はあってもなくても） | キーと値の `Dict` にします。値はすべて `Str` です。例：`"?q=pop%20corn&page=2" >> ParseQuery` は `{"q": "pop corn", "page": "2"}`。 |
 | AI | `Ask` | `Str`、または `(Str, options)` | AI に聞いて、答えの `Str` を返します。`options` は `Dict`（`model`・`system`・`temperature`・`max_tokens`・`timeout`）。つなぎ先は環境変数 `POPCORN_AI_URL`・`POPCORN_AI_KEY`・`POPCORN_AI_MODEL`・`POPCORN_AI_PROTOCOL` で決めます（ソースに鍵を書かない）。外部効果あり（結果が毎回ちがうことがあります）。例：`"PopCorn を一言で" >> Ask` は `データを >> で流して学べる言語です`。（答えは AI しだいです） |
@@ -417,7 +429,22 @@ Null  Bool  Num  Str  List  Dict  Tuple
 ("果物を 3 つ、JSON の配列で", {"system": "短く答える"}) >> AskJson >> Display.
 ```
 
-ブラウザの Playground では、まだ使えません（環境変数と鍵の置き場所がないため）。`popcorn script.pop` で動かすときに使えます。
+ブラウザの Playground では、環境変数の代わりに、設定の「秘密の値」に同じ名前で入れます。送り先が Web ページからの呼び出しを許していないと、`NetworkError` です（`anthropic` の形には、ブラウザから直接呼ぶための印を付けて送ります）。
+
+### 秘密の値（Playground）
+
+API キーのような秘密は、コードに書かずに、Playground の設定（歯車 →「秘密の値（API キー）を管理」）にしまいます。プログラムからは `Env` で、名前を指定して読みます。
+
+```popcorn
+"OPENAI_API_KEY" >> Env >> key.
+("GET", "https://api.example.com/me", {"Authorization": "Bearer {key}"}, null) >> HttpRequest >> Get("body") >> Display.
+```
+
+* 名前は英字・数字・`_` で、数字から始めません。
+* 値は、そのブラウザの中だけに置きます。ファイルとは別にしまうので、共有リンク・ダウンロード・AI 先生には渡りません。
+* 実行の出力・結果・エラーに値そのものが出たら、画面に届く前に `••••••` に伏せます（4 文字以上の値）。
+* コードの中に値がそのまま書かれていると、実行のときに知らせます。
+* `Fetch`・`PostFetch`・`HttpRequest` は、Playground ではブラウザの通信で送ります。相手のサイトが Web ページからの呼び出し（CORS）を許していないと、`NetworkError` です。
 
 ## 4. パイプライン、束縛、パイプ追加引数
 
@@ -462,7 +489,7 @@ x >> Func(y, z)
 
 ### 処理名だけで書く（`@` に適用）
 
-式の中や文の先頭に、処理名だけを書くと、`@`（いまの値）を入力にして呼び出したものとして扱います。入力を使わない処理（`Pi`、`E`、`Now`、`Args`）を、`null >> Now` のように書かなくても、使えるようになります。
+式の中や文の先頭に、処理名だけを書くと、`@`（いまの値）を入力にして呼び出したものとして扱います。入力を使わない処理（`Pi`、`E`、`Now`、`Args`、`Uuid`）は、この形で、処理名だけで書くのが基本です（`null >> Now` と書いても同じ意味ですが、入力を使わないので、`null` を流す必要はありません）。
 
 ```
 Pi * 2 >> Display.                       // (@ >> Pi) * 2
@@ -474,7 +501,8 @@ Break when i >= n.                       // @ >> Break when …
 ```
 
 * ブロックの中や関数の中では、`@` は、そのブロックや関数が受け取った入力値です。プログラムの最初の `@` は `null` です。
-* `Map`、`Filter`、`Count`、`Any`、`All`、`Reduce`、`Sort`、`SortDesc`、`Group`、`Fork`、`Update`、`Check`、`Loop`、`Try`、`Catch` のように、ブロックが必要な処理は、この書き方では使えません。`>>` の右側に、ブロックつきで書きます（書くと「`>>` の右側で呼び出してください」というエラーです）。
+* `Map`、`Filter`、`Count`、`Any`、`All`、`Reduce`、`Sort`、`SortDesc`、`Group`、`Fork`、`Update`、`Loop`、`Try`、`Catch` のように、ブロックが必要な処理は、この書き方では使えません。`>>` の右側に、ブロックつきで書きます（書くと「`>>` の右側で呼び出してください」というエラーです）。
+* `Check` と、`:` のブロックを受け取るユーザー関数（13章「処理引数を `:` のブロックで渡す」）は、文やパイプラインの先頭に `Check:`、`Each as x:` のように書けます。`@ >> Check:` と同じ意味です。流す値がいらないときに、書かずに済みます（10章）。式の途中（`1 + Check: …`）には書けません。
 * 入力が必要な処理の、値の書き忘れ（たとえば `Display.`）は、構文エラーにならず、`@` を入力にして実行されます。プログラムの最初で `Display.` と書くと、`null` を表示します。入力が必要な処理は、`>>` で入力を見せて書くことをおすすめします（付録 A）。
 
 ### 条件付き実行（後置 `when`）
@@ -529,9 +557,12 @@ Statement          = Pipeline [ "when" Expression ] "." | BlockTerminatedPipelin
 BlockTailStatement = Pipeline [ "when" Expression ] [ "." ] | BlockTerminatedPipeline .
 Block              = { Statement } [ BlockTailStatement ] .
 
-Pipeline           = Expression { ( ">>" | ">?>" ) PipelineStage | ">!>" Expression } .
-PipelineStage      = ProcessCall | Binding | StreamBlock .
+Pipeline           = ( Expression | CheckBlock | BlockCall ) { ( ">>" | ">?>" ) PipelineStage | ">!>" Expression } .
+                     (* 先頭の CheckBlock・BlockCall は "@" ">>" のあとに書いたのと同じ *)
+PipelineStage      = BlockCall | ProcessCall | Binding | StreamBlock .
 ProcessCall        = ProcessName [ "(" ArgumentList ")" ] .
+BlockCall          = ProcessName [ "(" ArgumentList ")" ] [ AliasClause ] Body .
+                     (* ユーザー関数に、処理引数を ":" のブロックで渡す。13章 *)
 ArgumentList       = Pipeline { "," Pipeline } [ "," ] .
 Binding            = VariableName | "(" VariableName "," VariableName
                      { "," VariableName } ")" .
@@ -582,8 +613,10 @@ TryBlock           = "Try" [ AliasClause ] Body
 
 FunctionDefinition = [ ParameterList ">>" ] "pop" ProcessName Body .
 UseStatement       = StringLiteral ">>" "Use" [ "(" ProcessName { "," ProcessName } [ "," ] ")" ] "." .
-ParameterList      = "(" VariableName { "," ( VariableName | ProcessName ) } ")" .
-                     (* 2 番目以降の大文字の名前は処理引数。13章「処理引数」を参照 *)
+ParameterList      = "(" VariableName { "," Parameter } [ "," "[" VariableName "]" ] ")" .
+Parameter          = VariableName | ProcessName | Expression ">>" ( VariableName | ProcessName ) .
+                     (* 2 番目以降の大文字の名前は処理引数。`既定値 >> 名前` は省略できる引数、
+                        `[名前]` は残りの値をまとめた List。13章を参照 *)
 
 Expression         = OrExpr .
 OrExpr             = AndExpr { "or" AndExpr } .
@@ -604,7 +637,7 @@ InlineProcessCall  = ProcessName [ "(" ArgumentList ")" ] .   (* "@ >> " を省�
 * `FunctionDefinition` と `UseStatement` は `TopLevelStatement` にだけ入っているため、ブロックや関数の中には書けません。`UseStatement` の `StringLiteral` は、`{…}` の補間を含まない文字列です（13章「ほかのファイルの関数を使う（`Use`）」）。
 * ブロックで終わる文の末尾（`Map: ...` や `pop 関数名: ...` など）と、ブロック内の最後に書かれた文（1文だけの場合を含む）では、文末の `.` を省略できます。
 * `BlockTerminatedPipeline` の `}` のすぐあとに `>>` が続くときは、外側のパイプラインがそのまま続き、最後が `StreamBlock` でなければ `.` で閉じます。
-* `InlineProcessCall` は、`@ >> ProcessName`（補助引数があれば `@ >> ProcessName(…)`）と同じ意味です。`Map`、`Filter`、`Count`、`Any`、`All`、`Reduce`、`Sort`、`SortDesc`、`Group`、`Fork`、`Update`、`Check`、`Loop`、`Try`、`Catch` のようにブロックが必要な処理は、この形では書けません。
+* `InlineProcessCall` は、`@ >> ProcessName`（補助引数があれば `@ >> ProcessName(…)`）と同じ意味です。`Map`、`Filter`、`Count`、`Any`、`All`、`Reduce`、`Sort`、`SortDesc`、`Group`、`Fork`、`Update`、`Check`、`Loop`、`Try`、`Catch` のようにブロックが必要な処理は、この形では書けません。ただし `Pipeline` の先頭には `CheckBlock` を書けます（`Check:` で始まる文）。
 * `>!>` の右は、いつも `Expression` です。名前を書いても束縛にはならず、その名前の値を読みます。`UpdateStatement` の `>>`、`UseStatement` の `>>`、`FunctionDefinition` の `>>` には、`>?>` や `>!>` は書けません。
 * `PrimaryExpr` に `"(" Pipeline ")"` があるため、式の途中でも丸括弧で囲んでパイプラインを使えます（例: `([1, 2] >> Length) + 1`）。
 
@@ -698,6 +731,7 @@ user::name >> name.
 
 ```
 +  -  *  /  %  ^
+~+ ~- ~* ~/ ~% ~^
 ==  !=  >  <  >=  <=  in  not in
 and  or
 ```
@@ -707,10 +741,10 @@ and  or
 | 優先順位 | 演算子 | 結合方向 | 入力と結果 |
 |---|---|---|---|
 | 1 | `(式)` / `(パイプライン)` | — | 内側を先に評価します |
-| 2 | `^` | 右 | 数値のべき乗 |
+| 2 | `^`、`~^` | 右 | 数値のべき乗 |
 | 3 | `-`（単項） | 右 | 数値の符号反転 |
-| 4 | `*`、`/`、`%` | 左 | 数値の乗算、除算、剰余 |
-| 5 | `+`、`-` | 左 | 数値演算、同じ型のコレクションの連結、数値の減算 |
+| 4 | `*`、`/`、`%`、`~*`、`~/`、`~%` | 左 | 数値の乗算、除算、剰余 |
+| 5 | `+`、`-`、`~+`、`~-` | 左 | 数値演算、同じ型のコレクションの連結、数値の減算 |
 | 6 | `==`、`!=`、`>`、`<`、`>=`、`<=`、`in`、`not in` | 非結合 | 比較・含有判定の `Bool` |
 | 7 | `not` | 右 | `Bool` の否定 |
 | 8 | `and` | 左 | `Bool` の論理積（短絡評価） |
@@ -721,9 +755,28 @@ and  or
 ### 数値演算の型ルール
 
 * 数値演算（`+`、`-`、`*`、`/`、`%`、`^`）はすべて `Num` を入力とし、`Num` を返します。
-* 整数どうしの割り算（小数点以下切り捨て）をしたいときは標準関数 `Div` を使います（例: `7 >> Div(2)` は `3`）。
-* `0` での割り算（`/`、`Div`）と剰余（`%`）は `RuntimeError` です。
+* 小数点以下を切り捨てる割り算は `~/` です（例: `7 ~/ 2` は `3`）。`~` の意味は次の節で説明します。
+* `0` での割り算（`/`、`~/`）と剰余（`%`、`~%`）は `RuntimeError` です。
 * `+` は数値の足し算だけでなく、`Str` どうしや `List` どうしの連結にも使えます。連結結果は新しい値として作られます。
+
+### 小数点以下を捨てる（`~`）
+
+算術演算子（`+` `-` `*` `/` `%` `^`）のすぐ前に `~` を付けると、計算した結果の小数点以下を捨てて整数にします。`a ~/ b` は `(a / b) >> Trunc` と同じで、ほかの演算子も同じ規則です。`Trunc` と同じく `0` の方向へ切り捨てます。
+
+| 式 | 値 |
+|---|---|
+| `7 ~/ 2` | `3` |
+| `-7 ~/ 2` | `-3` |
+| `19.8 ~* 3` | `59` |
+| `10 ~^ 0.5` | `3`（平方根の整数部分） |
+| `7.5 ~% 2` | `1` |
+
+* 優先順位と結合方向は、`~` の付かない演算子と同じです。
+* 切り捨てる前の計算は、ふつうの小数の計算です。`0.3 / 0.1` は `2.9999999999999996` なので、`0.3 ~/ 0.1` は `2` になります。
+* `~` と演算子のあいだは空けません。`a ~ / b` は構文エラーです。
+* 値の前には付けられません。加工は左から右へ書くので、値の小数点以下を捨てるときは `x >> Trunc`、リストの要素ごとなら `xs >> Map Trunc` と書きます。
+* 比較（`==` など）や `and`、`or` には付けられません。`Num` 以外の値に使うと `TypeError` で、`~+` は文字列やリストの連結には使えません。
+* 四捨五入は `Round`、負の方向への切り捨ては `Floor` を使います。
 
 ### べき乗（`^`）
 
@@ -743,7 +796,7 @@ and  or
 
 ### 剰余（`%`）の符号
 
-`a % b` の結果の符号は、割られる数 `a` と同じです（C や JavaScript と同じ方式です）。`Div` が `0` の方向へ切り捨てるので、`a` が整数のとき、`(a, b) >> Div` に `b` を掛けて `a % b` を足すと、いつでも `a` に戻ります。
+`a % b` の結果の符号は、割られる数 `a` と同じです（C や JavaScript と同じ方式です）。`~/` が `0` の方向へ切り捨てるので、`a` と `b` が整数のとき、`(a ~/ b) * b + a % b` は `a` に戻ります。
 
 | 式 | 結果 |
 |---|---|
@@ -1113,6 +1166,28 @@ x >> Check:
 
 `:` のあとの本体は、その行の終わりまでです（次の行の字下げが見出しより深ければ、そこまで続きます）。`when a: 1 else: 2` のように、次の分岐を同じ行に書くことはできません。分岐ごとに行を分けます。
 
+### 流す値なしで書く（先頭の `Check:`）
+
+条件が外の名前だけを使うときは、流す値を書かずに、文の先頭に `Check:` と書けます。`@ >> Check:` と同じ意味です（4章「処理名だけで書く」）。結果は、ふつうの `Check` と同じく次の段階へ流せます。
+
+```
+3 >> a.
+5 >> b.
+Check:
+    when a < b: "a のほうが小さい"
+    else: "b 以上"
+>> label.
+
+(n) >> pop Sign:
+    Check:
+        when n < 0: "negative"
+        when n == 0: "zero"
+        else: "positive"
+```
+
+* `@` は、そのときの `@` です（プログラムの最初なら `null`、関数の中なら関数の入力）。
+* 書けるのは文やパイプラインの先頭（丸括弧の中の先頭も含む）だけです。`1 + Check: …` のような式の途中には書けません。
+
 ## 11. `Loop` と `Break`
 
 `Loop` は状態値をくり返し更新する標準ストリーム処理です。ブロックの最後の値が、次の反復の状態になります。状態値が 1 つなら `Loop as state:`（`Loop as (state):` と括弧を付けても同じ）、値リストで複数持つなら `Loop as (a, b):` と書けます。
@@ -1216,9 +1291,111 @@ x >> Check:
 ```
 
 * 処理引数の式は、それを書いた場所の変数を見ます（`3 >> k.` のあとの `Fold(0, @[0] + @[1] * k)` では、`k` は 3）。
-* 処理引数は丸括弧の補助引数でだけ渡せます。値リスト `(xs, 5) >> MyFilter` のように、計算済みの値を渡すと `TypeError` です。
+* 処理引数は、丸括弧の補助引数か、`:` のブロック（次の節）で渡します。値リスト `(xs, 5) >> MyFilter` のように、計算済みの値を渡すと `TypeError` です。
 * 処理引数は補助引数をとりません（`x >> Keep(1)` は `RuntimeError`）。
 * 1 番目の引数（流れてくる値）は、処理引数にできません。`Map`、`Check`、`Return` などの名前も使えません。
+
+### 処理引数を `:` のブロックで渡す
+
+`Map` や `Filter` と同じように、自分の関数にも `:` のブロックを渡せます。ブロックは、まだ値の決まっていない処理引数（丸括弧で渡さなかった、大文字の引数）になります。`as` で付けた名前は、そのブロックの中だけで使えます。値リストや `List` が来るときは、`as (a, b)` で分けられます。
+
+```
+(xs, Keep) >> pop MyFilter:
+    xs >> Filter Keep
+
+[1, 2, 3, 4] >> MyFilter as x:      // Filter as x: と同じ形
+    x > 2
+>> big.                              // [3, 4]
+
+[1, 2, 3, 4] >> MyFilter(@ > 2) >> big2.   // 丸括弧で渡しても同じ
+```
+
+* ブロックは、呼ばれるたびに、そのときの入力を `@`（と `as` の名前）にして計算します。中から見えるのは、ブロックを書いた場所の名前です。
+* 文やパイプラインの先頭にも書けます（`Each as x: …` は `@ >> Each as x: …`）。先頭に書いたときだけは、`Check` の分岐と同じく、`:` と同じ行に本体を書けます。
+* 標準処理（`Sum` など）にブロックを渡すと `TypeError` です。値の決まっていない処理引数が残っていない関数に渡しても `TypeError` です。
+
+### 複数の処理引数を、名前ごとの節で渡す
+
+値の決まっていない処理引数が 2 つ以上あるときは、ブロックの中を、処理引数の名前ごとの**節**（`名前:`）に分けて書きます。`Check` の `when` / `else` や、`Try` / `Catch` と同じ形の処理を作れます。節の順番は自由で、節にも `as` を付けられます。
+
+```
+(x, Body, Fallback) >> pop Attempt:
+    x >> Try:
+        Body.
+    Catch as err:
+        err >> Fallback.
+
+"12" >> Attempt:
+    Body:
+        @ >> Num
+    Fallback as e:
+        "読めません（{e::type}）"
+>> n.                                // 12
+```
+
+* ブロックの文が、すべて、その関数のまだ値の決まっていない処理引数の名前の節（`名前:` / `名前 as x:`）のときだけ、節として分けます。そうでなければ、ブロック全体を、最初のまだ値の決まっていない処理引数として渡します。
+* 既定値のない処理引数の節を書き忘れると、引数の数が合わないので `RuntimeError` です。
+
+### 省略できる引数（`既定値 >> 名前`）
+
+引数を `既定値 >> 名前` と書くと、呼ぶ側が省いたときに、その値が入ります（束縛と同じく、値が名前に流れこむ向きです）。省略できる引数は、ほかの値の引数よりうしろに書きます。
+
+```
+(x, 0 >> digits) >> pop RoundTo:
+    x >> Round(digits)
+
+3.14159 >> RoundTo >> a.             // 3
+3.14159 >> RoundTo(2) >> b.          // 3.14
+
+(xs, (xs >> Length) >> n) >> pop Firsts:   // 前の引数を使える
+    xs >> Take(n)
+```
+
+* 既定値の式は、呼ばれたときに計算します。前の引数の名前を使えます。式の中の `@` は、流れてきた値（1 番目の引数）です。
+* 処理引数にも既定値を付けられます。`(xs, @ >> Key) >> pop MySort:` の `Key` は、省くと `@`（要素そのもの）になります。`Sort` が本体を省けるのと同じです。
+* 引数の数が範囲に合わないと `RuntimeError` です（`Function 'RoundTo' expects 1 to 2 values, got 3`）。
+
+### 数の決まらない引数（`[名前]`）
+
+いちばん最後の引数を `[名前]` と書くと、残りの値を、まとめて `List` で受け取ります。値がなければ `[]` です。`Format` のように、いくつでも値をとる処理を作れます。
+
+```
+(first, [rest]) >> pop Total:
+    first + (rest >> Sum)
+
+1 >> Total >> a.                     // 1
+1 >> Total(2, 3) >> b.               // 6
+(1, 2, 3, 4) >> Total >> c.          // 10
+```
+
+* `[名前]` は、いちばん最後に 1 つだけ書けます。省略できる引数とは、いっしょに使えません。
+
+### ブロックの中の `Return` と `Break`
+
+ブロックで渡した処理引数の中の `Return` と `Break` は、ブロックを**書いた側**の関数や `Loop` を抜けます。呼ばれた関数の中を素通りします。`Map:` の中の `Return` が、`Map` を書いた関数を抜けるのと同じです。
+
+```
+(xs, Body) >> pop Each:
+    xs >> Map Body
+
+(xs) >> pop FindNegative:
+    xs >> Each as v:
+        v >> Return when v < 0.      // FindNegative を抜ける
+        v
+    null
+
+[1, -5, 3] >> FindNegative >> found.  // -5
+```
+
+### 関数の説明（コメント）
+
+関数の定義のすぐ上に続けて書いた `//` のコメントは、その関数の説明として扱います。VS Code 拡張と Playground は、関数名にカーソルを合わせたときと、補完の候補に、この説明を表示します。実行には影響しません。
+
+```
+// 小数を digits 桁に丸める（省くと整数）
+(x, 0 >> digits) >> pop RoundTo:
+    x >> Round(digits)
+```
 
 ### `Return`
 
@@ -1397,7 +1574,7 @@ PopCorn 1 は、気軽に書けるデータ加工スクリプトを主な用途�
 
 * **ブロックの書き分け:** 1 つの式だけの短い処理は `[1, 2, 3] >> Map as x (x * 2)` や `words >> Map Length` のように 1 行で書き、複数の文になるときは `:` のブロックにします。ブロックのあとの段階は、見出しの行と同じ字下げで `>> 次段階.` と続けます。字下げは 4 つの空白がおすすめです。
 * **対等なペア引数の書き方:** `Random` の `(minimum, maximum)` や `Zip` の複数 `List` のように、引数が対等な関数は `(1, 6) >> Random` のように値リストで渡すのがおすすめです。
-* **処理名だけで書くのは、入力がはっきりしているときだけ:** 入力を使わない処理（`Pi * 2`、`Now::year`）と、ブロックや処理名渡しの中で各要素に当てる処理（`words >> Map Length`、`Slice(-1, Length)`）は、処理名だけで書いてかまいません。それ以外で入力を使う処理（`Display`、`Sum` など）は、`value >> Sum` のように、`>>` で入力を見せて書くと、書き忘れに気づけます。
+* **処理名だけで書くのは、入力がはっきりしているときだけ:** 入力を使わない処理（`Pi * 2`、`Now::year`、`Uuid`）は、処理名だけで書きます（`null >> Now` とは書きません）。ブロックや処理名渡しの中で各要素に当てる処理（`words >> Map Length`、`Slice(-1, Length)`）も、処理名だけで書いてかまいません。それ以外で入力を使う処理（`Display`、`Sum` など）は、`value >> Sum` のように、`>>` で入力を見せて書くと、書き忘れに気づけます。
 * **否定の書き方:** 「含まれていない」は `x not in xs`、「等しくない」は `a != b` と書くのがおすすめです（`not x in xs` や `not (a == b)` も同じ意味ですが、読み違えやすいです）。
 * **ファイルの分け方:** 何度も使う関数は `lib/` などのファイルにまとめ、使う側のファイルの先頭に `"lib/text.pop" >> Use.` と書きます。読まれるファイルには、関数と、関数が使う値だけを書きます（`Display` などを書くと、読まれたときに動きます）。
 * **長いパイプラインの改行:** 3 段階以上つながるパイプラインは、`>>` の前で改行して縦に揃えると読みやすくなります。

@@ -259,8 +259,21 @@ class Lexer:
 
             # Line comment
             if ch == "/" and i + 1 < n and code[i + 1] == "/":
+                line_start = code.rfind("\n", 0, i) + 1
+                block = code.startswith("//:", i) and not code[line_start:i].strip()
                 while i < n and code[i] != "\n":
                     advance_char()
+                if block:
+                    # `//:` で始まる行の下の、それより深く字下げした行（と空行）は、まとめてコメント
+                    base = len(code[line_start:i]) - len(code[line_start:i].lstrip())
+                    while i < n:
+                        end = code.find("\n", i + 1)
+                        end = n if end < 0 else end
+                        body = code[i + 1:end]
+                        if body.strip() and len(body) - len(body.lstrip()) <= base:
+                            break
+                        while i < end:
+                            advance_char()
                 continue
 
             start_line, start_col = line, col
@@ -328,6 +341,14 @@ class Lexer:
                 advance_char()
                 advance_char()
                 self.tokens.append(Token("OPERATOR", two, start_line, start_col))
+                continue
+
+            # `~/` など: 計算結果の小数点以下を捨てる演算子。単独の `~` は構文解析でエラーにする
+            if ch == "~":
+                op = two if two[1:] in tuple("+-*/%^") and code[i + 1 : i + 3] != "//" else ch
+                for _ in op:
+                    advance_char()
+                self.tokens.append(Token("OPERATOR", op, start_line, start_col))
                 continue
 
             # Single-character symbols

@@ -8,6 +8,7 @@ import random
 import re
 import sys
 import time
+from typing import Optional
 import urllib.error
 import urllib.request
 
@@ -149,21 +150,6 @@ def builtin_Add(current, env, evaluator):
 
 
 BUILTIN_REGISTRY["Add"] = builtin_Add
-
-
-def builtin_Div(current, env, evaluator):
-    if isinstance(current, tuple) and len(current) == 2:
-        left = _as_whole_int(current[0], "Div requires two whole Num values")
-        right = _as_whole_int(current[1], "Div requires two whole Num values")
-        if right == 0:
-            raise PopCornError("RuntimeError", "Division by zero")
-        q = abs(left) // abs(right)
-        res = -q if (left < 0) ^ (right < 0) else q
-        return _to_num(res)
-    _type_error("Div requires (left, right) of two whole Num values")
-
-
-BUILTIN_REGISTRY["Div"] = builtin_Div
 
 
 def _items_of(current):
@@ -797,11 +783,43 @@ def _validate_headers(headers) -> dict[str, str]:
     return dict(headers)
 
 
+def in_browser() -> bool:
+    """Playground（Pyodide）で動いているか。そこでは urllib が通信できないので，ブラウザの fetch を使う。"""
+    return "pyodide" in sys.modules
+
+
+async def browser_http(method: str, url: str, headers: dict, body, name: str):
+    """ブラウザの fetch で送り，(status, headers, body) を返す。通信できないときは NetworkError。"""
+    from pyodide.http import pyfetch
+
+    options = {"method": method.upper(), "headers": dict(headers)}
+    if isinstance(body, str) and body != "" and method.upper() not in ("GET", "HEAD"):
+        options["body"] = body
+    try:
+        response = await pyfetch(url, **options)
+        text = await response.string()
+    except Exception as exc:
+        raise PopCornError(
+            "NetworkError",
+            f"{name} could not reach '{url}' from the browser (the site may not allow requests from web pages): {exc}",
+        )
+    return int(response.status), dict(response.headers), text
+
+
+async def _browser_body(method, url, headers, body, name):
+    status, _, text = await browser_http(method, url, headers, body, name)
+    if status >= 400:
+        raise PopCornError("NetworkError", f"{name} failed: HTTP Error {status}: {text.strip()[:200]}")
+    return text
+
+
 def builtin_Fetch(current, env, evaluator):
     if not isinstance(current, str):
         _type_error("Fetch requires a URL Str")
     if not (current.startswith("http://") or current.startswith("https://")):
         raise PopCornError("NetworkError", f"Fetch requires an http:// or https:// URL: '{current}'")
+    if in_browser():
+        return _browser_body("GET", current, {}, None, "Fetch")
     try:
         req = urllib.request.Request(current, headers={"User-Agent": "PopCorn/1"})
         with urllib.request.urlopen(req) as response:
@@ -824,6 +842,8 @@ def builtin_PostFetch(current, env, evaluator):
             _type_error("PostFetch body must be Str")
         if not (url.startswith("http://") or url.startswith("https://")):
             raise PopCornError("NetworkError", f"PostFetch requires an http:// or https:// URL: '{url}'")
+        if in_browser():
+            return _browser_body("POST", url, headers, body, "PostFetch")
         try:
             req = urllib.request.Request(
                 url,
@@ -853,6 +873,8 @@ def builtin_HttpRequest(current, env, evaluator):
             _type_error("HttpRequest body must be Str or Null")
         if not (url.startswith("http://") or url.startswith("https://")):
             raise PopCornError("NetworkError", f"HttpRequest requires an http:// or https:// URL: '{url}'")
+        if in_browser():
+            return _browser_request(method, url, hdrs, body)
         data = body.encode("utf-8") if isinstance(body, str) and body != "" else None
         req = urllib.request.Request(url, data=data, headers=hdrs, method=method.upper())
         try:
@@ -873,6 +895,11 @@ def builtin_HttpRequest(current, env, evaluator):
         except Exception as exc:
             raise PopCornError("NetworkError", f"HttpRequest failed: {exc}")
     _type_error("HttpRequest requires (method, url, headers, body)")
+
+
+async def _browser_request(method, url, headers, body):
+    status, resp_headers, text = await browser_http(method, url, headers, body, "HttpRequest")
+    return {"status": float(status), "headers": resp_headers, "body": text}
 
 
 BUILTIN_REGISTRY["HttpRequest"] = builtin_HttpRequest
@@ -1061,12 +1088,25 @@ def builtin_GetPath(current, env, evaluator):
     _type_error("GetPath requires (target, path) or (target, path, default)")
 
 
+# ブラウザの Playground には環境変数がない。代わりに，設定の「秘密の値」を実行のたびにここへ入れる。
+# CLI では None のままで，ふつうの環境変数を読む。
+BROWSER_ENV: Optional[dict] = None
+
+
+def env_value(name: str) -> Optional[str]:
+    """環境変数（Playground では秘密の値）を読む。なければ None。"""
+    if BROWSER_ENV is not None:
+        value = BROWSER_ENV.get(name)
+        return value if isinstance(value, str) else None
+    if sys.platform == "emscripten":
+        return None
+    return os.environ.get(name)
+
+
 def builtin_Env(current, env, evaluator):
     if not isinstance(current, str):
         _type_error("Env requires Str (the variable name)")
-    if sys.platform == "emscripten":  # ブラウザの Playground には、環境変数がない
-        return None
-    return os.environ.get(current)
+    return env_value(current)
 
 
 def builtin_Args(current, env, evaluator):
@@ -1261,6 +1301,9 @@ for _name, _fn in (
 BUILTIN_PROCESS_ARGUMENTS = {"ExpectError": {1}}
 
 
+from .i18n import t as _t  # noqa: E402
+
+
 def _assertion_error(message: str):
     raise PopCornError("AssertionError", message)
 
@@ -1281,48 +1324,72 @@ def _difference_hint(expected, actual) -> str | None:
     expected_type = popcorn_type_name(expected)
     actual_type = popcorn_type_name(actual)
     if expected_type != actual_type:
-        hint = f"型がちがいます（期待した型: {expected_type}、実際の型: {actual_type}）。"
+        hint = _t(
+            f"型がちがいます（期待した型: {expected_type}、実際の型: {actual_type}）。",
+            f"The types differ (expected type: {expected_type}, actual type: {actual_type}). ",
+        )
         if {expected_type, actual_type} == {"Num", "Str"}:
-            hint += "数と文字列は、見た目が同じでも別の値です。Num や Str で型をそろえてから比べましょう。"
+            hint += _t(
+                "数と文字列は、見た目が同じでも別の値です。Num や Str で型をそろえてから比べましょう。",
+                "A number and a string are different values even when they look the same. Convert with Num or Str before comparing.",
+            )
         elif {expected_type, actual_type} == {"List", "Tuple"}:
-            hint += "値リスト (…) と List […] は別の値です。List で List に変換できます。"
+            hint += _t(
+                "値リスト (…) と List […] は別の値です。List で List に変換できます。",
+                "A value list (…) and a List […] are different values. Convert with List.",
+            )
         return hint
     if expected_type == "Num":
         expected_num, actual_num = float(expected), float(actual)
         if abs(expected_num - actual_num) <= 1e-9 * max(1.0, abs(expected_num), abs(actual_num)):
-            return (
+            return _t(
                 "小数の計算では、ごく小さな誤差が出ることがあります。"
-                "Round で桁をそろえてから比べましょう（例: @ >> Round(2)）。"
+                "Round で桁をそろえてから比べましょう（例: @ >> Round(2)）。",
+                "Decimal arithmetic can leave a tiny error. "
+                "Round both values before comparing (for example @ >> Round(2)).",
             )
         return None
     if expected_type == "Str":
         if expected.strip() == actual.strip():
-            return "前やうしろの空白や改行がちがいます。Trim で取り除けます。"
+            return _t("前やうしろの空白や改行がちがいます。Trim で取り除けます。", "Leading or trailing spaces or newlines differ. Trim removes them.")
         if expected.lower() == actual.lower():
-            return "大文字と小文字がちがいます。"
+            return _t("大文字と小文字がちがいます。", "Upper and lower case differ.")
         return None
     if expected_type in ("List", "Tuple"):
         if len(expected) != len(actual):
-            return f"要素の数がちがいます（期待: {len(expected)} 個、実際: {len(actual)} 個）。"
+            return _t(
+                f"要素の数がちがいます（期待: {len(expected)} 個、実際: {len(actual)} 個）。",
+                f"The number of items differs (expected: {len(expected)}, actual: {len(actual)}).",
+            )
         for index, (want, got) in enumerate(zip(expected, actual)):
             if not _values_equal(want, got):
-                return (
+                return _t(
                     f"添字 {index} の要素がちがいます"
-                    f"（期待: {_show_value(want)}、実際: {_show_value(got)}）。"
+                    f"（期待: {_show_value(want)}、実際: {_show_value(got)}）。",
+                    f"The item at index {index} differs"
+                    f" (expected: {_show_value(want)}, actual: {_show_value(got)}).",
                 )
         return None
     if expected_type == "Dict":
         missing = [key for key in expected if key not in actual]
         extra = [key for key in actual if key not in expected]
         if missing:
-            return "キー " + "、".join(f'"{key}"' for key in missing) + " がありません。"
+            return _t(
+                "キー " + "、".join(f'"{key}"' for key in missing) + " がありません。",
+                "Missing key " + ", ".join(f'"{key}"' for key in missing) + ".",
+            )
         if extra:
-            return "期待していないキー " + "、".join(f'"{key}"' for key in extra) + " があります。"
+            return _t(
+                "期待していないキー " + "、".join(f'"{key}"' for key in extra) + " があります。",
+                "Unexpected key " + ", ".join(f'"{key}"' for key in extra) + ".",
+            )
         for key in expected:
             if not _values_equal(expected[key], actual[key]):
-                return (
+                return _t(
                     f'キー "{key}" の値がちがいます'
-                    f"（期待: {_show_value(expected[key])}、実際: {_show_value(actual[key])}）。"
+                    f"（期待: {_show_value(expected[key])}、実際: {_show_value(actual[key])}）。",
+                    f'The value of key "{key}" differs'
+                    f" (expected: {_show_value(expected[key])}, actual: {_show_value(actual[key])}).",
                 )
     return None
 
@@ -1340,12 +1407,12 @@ def builtin_Expect(current, env, evaluator):
     lines = []
     if note:
         lines.append(note)
-    lines.append("期待した値と、実際の値がちがいます。")
-    lines.append(f"  期待した値: {_show_value(expected)}")
-    lines.append(f"  実際の値:   {_show_value(actual)}")
+    lines.append(_t("期待した値と、実際の値がちがいます。", "The actual value is not the expected value."))
+    lines.append(_t(f"  期待した値: {_show_value(expected)}", f"  expected: {_show_value(expected)}"))
+    lines.append(_t(f"  実際の値:   {_show_value(actual)}", f"  actual:   {_show_value(actual)}"))
     hint = _difference_hint(expected, actual)
     if hint:
-        lines.append(f"  ヒント: {hint}")
+        lines.append(_t(f"  ヒント: {hint}", f"  hint: {hint}"))
     _assertion_error("\n".join(lines))
 
 
@@ -1366,7 +1433,7 @@ def builtin_Assert(current, env, evaluator):
         )
     if condition:
         return True
-    _assertion_error(note or "条件が true になりませんでした（false でした）。")
+    _assertion_error(note or _t("条件が true になりませんでした（false でした）。", "The condition was not true (it was false)."))
 
 
 async def builtin_ExpectError(current, env, evaluator):
@@ -1398,18 +1465,21 @@ async def builtin_ExpectError(current, env, evaluator):
     except OSError as exc:
         error = {"type": "IOError", "message": str(exc)}
     else:
-        lines = ["エラーになるはずでしたが、エラーになりませんでした。"]
+        lines = [_t("エラーになるはずでしたが、エラーになりませんでした。", "Expected an error, but there was none.")]
         if wanted:
-            lines.append(f"  期待したエラー: {wanted}")
-        lines.append(f"  実際の結果:     {_show_value(result)}")
+            lines.append(_t(f"  期待したエラー: {wanted}", f"  expected error: {wanted}"))
+        lines.append(_t(f"  実際の結果:     {_show_value(result)}", f"  actual result:  {_show_value(result)}"))
         _assertion_error("\n".join(lines))
 
     if wanted and error["type"] != wanted:
-        _assertion_error(
+        _assertion_error(_t(
             "エラーにはなりましたが、エラーの分類がちがいます。\n"
             f"  期待したエラー: {wanted}\n"
-            f"  実際のエラー:   {error['type']}: {error['message']}"
-        )
+            f"  実際のエラー:   {error['type']}: {error['message']}",
+            "It raised an error, but of a different type.\n"
+            f"  expected error: {wanted}\n"
+            f"  actual error:   {error['type']}: {error['message']}",
+        ))
     return error
 
 

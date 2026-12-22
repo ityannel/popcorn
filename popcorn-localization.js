@@ -41,6 +41,9 @@
   function translateMessage(message) {
     const exact = new Map([
       ["Division by zero", "0 で割ることはできません。"],
+      ["'~' cannot be put before a value; to drop the fraction, write 'x >> Trunc'", "~ は値の前には付けられません。小数点以下を捨てるときは x >> Trunc と書きます。"],
+      ["After a value, '~' must be directly followed by + - * / % or ^, like 'a ~/ b'", "値のうしろの ~ は、+ - * / % ^ のすぐ前に付けます（例: a ~/ b）。"],
+      ["Div was removed; write 'a ~/ b' instead", "Div はなくなりました。代わりに a ~/ b と書きます。"],
       ["Modulo by zero", "0 を使った剰余計算はできません。"],
       ["Numeric result is NaN or Infinity", "数値計算の結果が NaN または無限大になりました。"],
       ["Check requires a final else branch", "Check の最後には else が必要です。"],
@@ -110,6 +113,36 @@
     if (match) return `関数「${match[1]}」は定義されていません。`;
     match = message.match(/^Cannot call '([^']+)' without '>>'$/);
     if (match) return `関数「${match[1]}」は >> の右側で呼び出してください。`;
+    match = message.match(/^Function '([^']+)' expects (?:at least )?(\d+)(?: to (\d+))? values?, got (\d+)$/);
+    if (match) {
+      const atLeast = /expects at least /.test(message);
+      const want = match[3] ? `${match[2]}〜${match[3]} 個` : atLeast ? `${match[2]} 個以上` : `${match[2]} 個`;
+      return `関数「${match[1]}」には値を ${want}渡します（${match[4]} 個渡されました）。`;
+    }
+    match = message.match(/^'([^']+)' does not take a ':' block$/);
+    if (match) return `「${match[1]}」には「:」のブロックを渡せません。`;
+    match = message.match(/^'([^']+)' has no process parameter (?:left )?to take a ':' block$/);
+    if (match) return `「${match[1]}」には、ブロックを受け取る処理引数（大文字の引数）がもう残っていません。`;
+    match = message.match(/^'([^']+)' of '([^']+)' is given twice \(in parentheses and as a block\)$/);
+    if (match) return `「${match[2]}」の「${match[1]}」が、丸括弧とブロックの両方で渡されています。`;
+    match = message.match(/^'([^']+)' of '([^']+)' is a value, not a process$/);
+    if (match) return `「${match[2]}」の「${match[1]}」は値の引数です。ブロックでは渡せません。`;
+    match = message.match(/^'\[([^\]]+)\]' of '([^']+)' takes values$/);
+    if (match) return `「${match[2]}」の「[${match[1]}]」には値だけを渡します。`;
+    match = message.match(/^A parameter with a default is written 'value >> name'$/);
+    if (match) return "省略できる引数は「既定値 >> 名前」と書きます。";
+    match = message.match(/^Expected parameter name after '>>', got (.+)$/);
+    if (match) return `「>>」のあとに引数の名前が必要です（${unquote(match[1])} が見つかりました）。`;
+    match = message.match(/^The first parameter \(the value that flows in\) cannot be a process parameter$/);
+    if (match) return "1 番目の引数（流れてくる値）は、処理引数にできません。";
+    match = message.match(/^Parameter '([^']+)' is written twice$/);
+    if (match) return `引数「${match[1]}」が 2 回書かれています。`;
+    match = message.match(/^'\[([^\]]+)\]' must be the last parameter$/);
+    if (match) return `「[${match[1]}]」は、いちばん最後の引数にします。`;
+    match = message.match(/^A function cannot have both '\[([^\]]+)\]' and parameters with defaults$/);
+    if (match) return `「[${match[1]}]」と、省略できる引数は、同じ関数にいっしょに書けません。`;
+    match = message.match(/^Parameter '([^']+)' needs a default because an earlier parameter has one$/);
+    if (match) return `引数「${match[1]}」にも既定値が必要です（前の引数に既定値があるため）。`;
     match = message.match(/^Comparison operator '([^']+)' is non-associative$/);
     if (match) return `比較演算子「${match[1]}」は連続して並べられません。and でつないでください。`;
     match = message.match(/^Recursion is too deep \(more than (\d+) nested function calls\)/);
@@ -196,9 +229,10 @@
       [/^Distance inputs are too long$/, () => "Distance の文字列が長すぎます"],
       [/^SetPath requires a non-empty path$/, () => "SetPath の道すじは、空にできません"],
       [/^SetPath can only go inside Dict or List$/, () => "SetPath は、辞書かリストの中にだけ進めます"],
-      [/^(Ask|AskJson) is not available in the browser Playground yet$/, (m) => `「${m[1]}」は、ブラウザの Playground ではまだ使えません。popcorn コマンドで動かしてください`],
-      [/^(Ask|AskJson) needs the environment variable (\w+)$/, (m) => `「${m[1]}」を使うには、環境変数 ${m[2]} を設定してください`],
-      [/^(Ask|AskJson) needs a model: set the environment variable (\w+) or the option model$/, (m) => `「${m[1]}」にはモデル名が必要です。環境変数 ${m[2]} か、オプション model で指定してください`],
+      [/^(Ask|AskJson) needs the environment variable (\w+)$/, (m) => `「${m[1]}」を使うには、設定の「秘密の値」に ${m[2]} を入れてください`],
+      [/^(Ask|AskJson) needs a model: set the environment variable (\w+) or the option model$/, (m) => `「${m[1]}」にはモデル名が必要です。設定の「秘密の値」に ${m[2]} を入れるか、オプション model で指定してください`],
+      [/^(\w+) could not reach '(.*)' from the browser \(the site may not allow requests from web pages\): (.*)$/, (m) => `「${m[1]}」は ${m[2]} につながりませんでした。そのサイトが、Web ページからの呼び出しを許していないのかもしれません（${m[3]}）`],
+      [/^(\w+) failed: HTTP Error (\d+): (.*)$/, (m) => `「${m[1]}」は失敗しました（状態 ${m[2]}${m[3] ? `: ${m[3]}` : ""}）`],
       [/^(POPCORN_AI_URL) must start with http:\/\/ or https:\/\/$/, (m) => `${m[1]} は http:// か https:// で始めてください`],
       [/^(POPCORN_AI_PROTOCOL) must be one of: (.+)$/, (m) => `${m[1]} は ${m[2]} のどちらかにしてください`],
       [/^(Ask|AskJson) option '(.+)' is not known$/, (m) => `「${m[1]}」のオプション「${m[2]}」は、ありません`],

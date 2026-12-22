@@ -75,41 +75,63 @@ def format_error(exc: Exception) -> str:
     return f"SystemError: {exc}"
 
 
+class ReplSession:
+    """REPL の 1 回分。行を受け取り、文が書き終わったら、その文を返す（CLI と Playground の共通）。"""
+
+    def __init__(self, evaluator: Evaluator | None = None):
+        self.evaluator = evaluator or Evaluator()
+        self.buffer: list[str] = []
+
+    @property
+    def prompt(self) -> str:
+        return ">> " if not self.buffer else "   "
+
+    def feed(self, line: str) -> str | None:
+        stripped = line.strip()
+        in_block = any(previous.rstrip().endswith(":") for previous in self.buffer)
+        if stripped:
+            self.buffer.append(line)
+        # `:` のブロックを書いているあいだは、空の行が来るまで読みつづける
+        if stripped.endswith(":") or (in_block and stripped):
+            return None
+        if not self.buffer:
+            return None
+        if not in_block and not stripped.endswith("."):
+            return None
+        joined = "\n".join(self.buffer)
+        self.buffer.clear()
+        return joined
+
+    async def run(self, source: str, **options) -> bool:
+        try:
+            await evaluate(source, self.evaluator, **options)
+        except Exception as exc:
+            print(format_error(exc))
+            return False
+        return True
+
+
+QUIT_COMMANDS = {":quit", "exit"}
+
+
 async def repl() -> int:
     print(f"REPL {DISPLAY_VERSION}")
     print("Type :quit to exit.")
-    evaluator = Evaluator()
-    buffer: list[str] = []
+    session = ReplSession()
 
     while True:
         try:
-            line = input(">> " if not buffer else "   ")
+            line = input(session.prompt)
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
 
-        if line.strip() in {":quit", "exit"}:
+        if line.strip() in QUIT_COMMANDS:
             return 0
 
-        stripped = line.strip()
-        in_block = any(previous.rstrip().endswith(":") for previous in buffer)
-        if stripped:
-            buffer.append(line)
-        # `:` のブロックを書いているあいだは、空の行が来るまで読みつづける
-        if stripped.endswith(":") or (in_block and stripped):
-            continue
-        if not buffer:
-            continue
-        if not in_block and not stripped.endswith("."):
-            continue
-        joined = "\n".join(buffer)
-
-        try:
-            await evaluate(joined, evaluator)
-        except Exception as exc:
-            print(format_error(exc))
-        finally:
-            buffer.clear()
+        source = session.feed(line)
+        if source is not None:
+            await session.run(source)
 
 
 def build_parser() -> argparse.ArgumentParser:

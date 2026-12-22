@@ -18,6 +18,11 @@
       "source": "/en",
       "destination": "/en/",
       "permanent": true
+    },
+    {
+      "source": "/en/playground",
+      "destination": "/en/playground/",
+      "permanent": true
     }
   ]
 }

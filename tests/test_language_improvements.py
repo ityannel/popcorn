@@ -218,3 +218,92 @@ def test_now_has_weekday_millisecond_and_timestamp():
     assert 0 <= now["weekday"] <= 6
     assert 0 <= now["millisecond"] <= 999
     assert now["timestamp"] > 1_700_000_000
+
+
+# ---- 先頭の Check:（流す値なしで書く） ----------------------------------------
+
+def test_check_at_statement_start_needs_no_input():
+    code = """
+3 >> a.
+5 >> b.
+Check:
+    when a < b: "small"
+    else: "big"
+>> label.
+label.
+"""
+    assert run_code(code) == "small"
+
+
+def test_check_at_start_ends_the_statement_without_dot():
+    code = """
+Check:
+    when true: 1
+    else: 2
+"after".
+"""
+    assert run_code(code) == "after"
+
+
+def test_check_at_start_uses_current_value_and_alias():
+    code = """
+(n) >> pop Sign:
+    Check:
+        when n < 0: "negative"
+        when n == 0: "zero"
+        else: "positive"
+
+[7, 2] >> Map:
+    Check as v:
+        when v > 5: "big"
+        else: "small"
+>> sizes.
+[-2 >> Sign, 0 >> Sign, sizes].
+"""
+    assert run_code(code) == ["negative", "zero", ["big", "small"]]
+
+
+def test_check_at_start_inside_parentheses():
+    code = """
+(Check:
+    when true: 1
+    else: 2
+) + 10.
+"""
+    assert run_code(code) == 11
+
+
+def test_check_in_the_middle_of_an_expression_is_still_rejected():
+    assert "without '>>'" in parse_error('1 + Check:\n    when true: 1\n    else: 2\n')
+    assert "without '>>'" in parse_error("Map:\n    @\n")
+
+
+# `//:` の下に字下げして書いた行は、まとめてコメント
+def test_indented_block_comment_is_skipped():
+    code = (
+        "//: ダイクストラ法を書く。\n"
+        "    popcorn examples/dijkstra.pop\n"
+        "\n"
+        "    グラフは「隣接リスト」で表す：graph[u] は List。\n"
+        "1 >> a.\n"
+        "a + 1.\n"
+    )
+    assert run_code(code) == 2
+
+
+def test_indented_block_comment_inside_a_block_keeps_line_numbers():
+    code = (
+        "[1, 2] >> Map as x:\n"
+        "    //: 中のコメント\n"
+        "        x >> Undefined.\n"
+        "    x * 10\n"
+        ">> ys.\n"
+        "ys.\n"
+    )
+    assert run_code(code) == [10, 20]
+    tokens = Lexer("//:\n    a\nb.").tokenize()
+    assert (tokens[0].value, tokens[0].line) == ("b", 3)
+
+
+def test_block_comment_marker_after_code_is_a_line_comment():
+    assert run_code("1 >> a. //: ただの行コメント\n    a + 1.\n") == 2
