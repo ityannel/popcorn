@@ -1,0 +1,141 @@
+// ダイクストラ法（最短経路）を、二分ヒープ（優先度つきキュー）つきで書く。
+//
+//   popcorn examples/dijkstra.pop
+//
+// グラフは「隣接リスト」で表す：graph[u] は、u から出る辺 [v, 重さ] の List。
+// PopCorn の値は書き換えられない（非破壊）ので、ヒープも距離表も
+// 「1 か所だけ変えた新しい List」を作りながら、Loop の状態として持ち回る。
+
+
+// --- 二分ヒープ ---------------------------------------------------------
+// ヒープは [距離, 頂点] の List。heap[0] がいつもいちばん距離の小さい要素。
+// 添字 i の子は 2i+1 と 2i+2、親は (i-1) を 2 で割った整数。
+
+// i 番目と j 番目を入れ替えた新しい List を返す。
+(xs, i, j) >> pop Swap:
+    xs >> Set(i, xs[j]) >> Set(j, xs[i])
+
+// 要素を末尾に足して、親より小さいあいだ上へ浮かせる。
+(heap, item) >> pop HeapPush:
+    heap >> Append(item) >> start.
+    (start, (start >> Length) - 1) >> Loop as (h, i):
+        h >> Break when i == 0.
+        (i - 1) ~/ 2 >> parent.
+        h >> Break when h[parent][0] <= h[i][0].
+        (h >> Swap(i, parent), parent)
+
+// 先頭（最小）を取り出し、(最小, 残りのヒープ) を返す。
+// 末尾の要素を先頭に移し、子より大きいあいだ下へ沈める。
+(heap) >> pop HeapPop:
+    heap[0] >> top.
+    heap >> Length >> n.
+    (top, []) >> Return when n == 1.
+    heap >> Slice(0, n - 1) >> Set(0, heap[-1]) >> start.
+    (start, 0) >> Loop as (h, i):
+        2 * i + 1 >> l.
+        2 * i + 2 >> r.
+        // and は短絡評価なので、l が範囲外なら h[l] は読まれない
+        l < n - 1 and h[l][0] < h[i][0] >> Check:
+            when @: l
+            else: i
+        >> s.
+        r < n - 1 and h[r][0] < h[s][0] >> Check:
+            when @: r
+            else: s
+        >> smallest.
+        h >> Break when smallest == i.
+        (h >> Swap(i, smallest), smallest)
+    >> sifted.
+    (top, sifted)
+
+
+// --- ダイクストラ法 -----------------------------------------------------
+// 返り値は {"dist": 距離の List, "prev": 直前の頂点の List}。
+// 届かない頂点の距離は null（PopCorn には Infinity がないため）。
+
+(graph, source) >> pop Dijkstra:
+    graph >> Length >> n.
+    [null] >> Repeat(n) >> Set(source, 0) >> dist0.
+    [null] >> Repeat(n) >> prev0.
+    (dist0, prev0, [[0, source]]) >> Loop as (dist, prev, heap):
+        {"dist": dist, "prev": prev} >> Break when (heap >> Length) == 0.
+        heap >> HeapPop >> (top, rest).
+        top >> (d, u).
+        // ヒープには古い（もう短い道が見つかった）要素も残っている。
+        // それを取り出したときは、何もせずに次へ進む。
+        d > dist[u] >> Check:
+            when @: (dist, prev, rest)
+            else:
+                // u から出る辺を 1 本ずつ見て、近道なら距離を更新する（緩和）
+                graph[u] >> Reduce((dist, prev, rest)) as (state, edge):
+                    state >> (ds, ps, hs).
+                    edge >> (v, w).
+                    d + w >> nd.
+                    ds[v] == null or nd < ds[v] >> Check:
+                        when @: (ds >> Set(v, nd), ps >> Set(v, u), hs >> HeapPush([nd, v]))
+                        else: state
+
+// prev をたどって、source から target までの頂点の List を作る。
+(prev, source, target) >> pop PathTo:
+    ([target], target) >> Loop as (path, v):
+        path >> Break when v == source.
+        [] >> Break when prev[v] == null.
+        (path >> Prepend(prev[v]), prev[v])
+
+// 辺の List [[u, v, 重さ], ...] から、n 頂点の隣接リストを作る（無向グラフ）。
+(edges, n) >> pop BuildGraph:
+    [[]] >> Repeat(n) >> empty.
+    edges >> Reduce(empty) as (g, e):
+        e >> (u, v, w).
+        g >> Set(u, g[u] >> Append([v, w])) >> Set(v, g[v] >> Append([u, w]))
+
+
+// --- 例 1：小さな地図 ---------------------------------------------------
+
+["港町", "丘の村", "森の駅", "湖畔", "山の宿", "城下町"] >> towns.
+[
+    [0, 1, 7], [0, 2, 9], [0, 5, 14],
+    [1, 2, 10], [1, 3, 15],
+    [2, 3, 11], [2, 5, 2],
+    [3, 4, 6], [4, 5, 9]
+] >> roads.
+
+"=== 例 1：小さな地図（出発は港町） ===" >> Display.
+roads >> BuildGraph(towns >> Length) >> map.
+map >> Dijkstra(0) >> result.
+towns >> Enumerate >> Map as (i, name):
+    result::prev >> PathTo(0, i) >> Map (towns[@]) >> Join(" → ") >> route.
+    "  {name >> PadEnd(4, "　")} 距離 {result::dist[i] >> Str >> PadStart(3)}   {route}"
+>> Map Display.
+
+
+// --- 例 2：大きなランダムグラフ -----------------------------------------
+// 乱数は Park–Miller 法（x ← 48271·x mod 2³¹−1）。積が 2⁵³ 未満なので
+// 小数の誤差なしに計算でき、Python でも同じ列を作れる（答え合わせ用）。
+
+(seed) >> pop NextRand:
+    48271 * seed % 2147483647
+
+// 頂点 n 個、辺 m 本。まず 0-1-2-…-(n-1) の道で全体をつなぎ、残りはランダム。
+(n, m, seed) >> pop RandomEdges:
+    (0, n - 2) >> Range >> Map ([@, @ + 1, 50 + @ % 7]) >> chain.
+    (chain, seed) >> Loop as (es, x):
+        es >> Break when (es >> Length) >= m.
+        x >> NextRand >> x1.
+        x1 >> NextRand >> x2.
+        x2 >> NextRand >> x3.
+        (es >> Append([x1 % n, x2 % n, 1 + x3 % 100]), x3)
+
+"" >> Display.
+"=== 例 2：頂点 300・辺 1500 のランダムグラフ ===" >> Display.
+300 >> n.
+(n, 1500, 20261211) >> RandomEdges >> edges.
+edges >> BuildGraph(n) >> big.
+big >> Dijkstra(0) >> r.
+r::dist >> Sum >> total.
+r::dist >> Max >> far.
+r::dist >> IndexOf(far) >> farthest.
+"  距離の合計          {total}" >> Display.
+"  いちばん遠い頂点    {farthest}（距離 {far}）" >> Display.
+"  そこまでの道        {r::prev >> PathTo(0, farthest) >> Join(" → ")}" >> Display.
+"  頂点 123 までの距離 {r::dist[123]}" >> Display.
