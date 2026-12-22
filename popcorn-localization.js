@@ -41,6 +41,9 @@
   function translateMessage(message) {
     const exact = new Map([
       ["Division by zero", "0 で割ることはできません。"],
+      ["'~' cannot be put before a value; to drop the fraction, write 'x >> Trunc'", "~ は値の前には付けられません。小数点以下を捨てるときは x >> Trunc と書きます。"],
+      ["After a value, '~' must be directly followed by + - * / % or ^, like 'a ~/ b'", "値のうしろの ~ は、+ - * / % ^ のすぐ前に付けます（例: a ~/ b）。"],
+      ["Div was removed; write 'a ~/ b' instead", "Div はなくなりました。代わりに a ~/ b と書きます。"],
       ["Modulo by zero", "0 を使った剰余計算はできません。"],
       ["Numeric result is NaN or Infinity", "数値計算の結果が NaN または無限大になりました。"],
       ["Check requires a final else branch", "Check の最後には else が必要です。"],

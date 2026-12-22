@@ -343,6 +343,14 @@ class Lexer:
                 self.tokens.append(Token("OPERATOR", two, start_line, start_col))
                 continue
 
+            # `~/` など: 計算結果の小数点以下を捨てる演算子。単独の `~` は構文解析でエラーにする
+            if ch == "~":
+                op = two if two[1:] in tuple("+-*/%^") and code[i + 1 : i + 3] != "//" else ch
+                for _ in op:
+                    advance_char()
+                self.tokens.append(Token("OPERATOR", op, start_line, start_col))
+                continue
+
             # Single-character symbols
             single_map = {
                 ".": "DOT",

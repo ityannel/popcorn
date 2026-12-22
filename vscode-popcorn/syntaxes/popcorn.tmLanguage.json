@@ -140,7 +140,7 @@
         },
         {
           "name": "keyword.operator.arithmetic.popcorn",
-          "match": "\\+|-|\\*|/|%|\\^"
+          "match": "~(?!//)[-+*/%^]|\\+|-|\\*|/|%|\\^|~"
         }
       ]
     },
@@ -199,7 +199,7 @@
         },
         {
           "name": "support.function.builtin.popcorn",
-          "match": "\\b(Display|Input|ReadFile|WriteFile|Fetch|PostFetch|HttpRequest|Type|Sleep|Add|Div|Sum|Max|Min|Average|Round|Abs|Floor|Ceil|Sqrt|Pow|Exp|Log|Sin|Cos|Tan|Pi|E|Trim|Unique|Flatten|Enumerate|FromEntries|GetPath|Env|Args|Num|Str|Bool|List|Array|Dict|Length|Reverse|Uppercase|Lowercase|Split|Replace|Join|Get|Set|Remove|Keys|Values|Entries|Merge|Contains|Append|Slice|Format|Now|Random|ToJson|FromJson|Range|Debug|Zip|Expect|Assert|ExpectError|Use|Fixed|StartsWith|EndsWith|IndexOf|Prepend|Insert|First|Last|Repeat|PadStart|PadEnd|Match|FindAll|ReplaceAll|Sign|Trunc|Clamp|Between|Mod|Gcd|Lcm|Factorial|Product|Median|Mode|Variance|StdDev|Cumulative|Atan|Asin|Acos|Atan2|Degrees|Radians|Hypot|Cbrt|IsPrime|ToBase|FromBase|Capitalize|TitleCase|SwapCase|TrimStart|TrimEnd|TrimPrefix|TrimSuffix|Lines|Words|Chars|Center|Truncate|Wrap|IsBlank|Occurrences|CodePoint|FromCodePoint|SnakeCase|KebabCase|CamelCase|Distance|Take|Drop|TakeLast|Chunk|Sliding|Rotate|Compact|Union|Intersect|Difference|Transpose|Cartesian|Combinations|Shuffle|Sample|Tally|CountOf|IsEmpty|Pick|Omit|Invert|DeepMerge|SetPath|Default|Coalesce|IsNull|Compare|Date|DateParts|FormatDate|ParseDate|AddDays|AddMonths|DiffDays|Weekday|DaysInMonth|IsLeapYear|ToCsv|ParseCsv|Base64Encode|Base64Decode|UrlEncode|UrlDecode|EscapeHtml|Sha256|Uuid|Capture|CaptureAll|Log2|Log10|Percentile|BitAnd|BitOr|BitXor|ShiftLeft|ShiftRight|QueryString|ParseQuery|Basename|Dirname|Extension|JoinPath|Ask|AskJson)\\b"
+          "match": "\\b(Display|Input|ReadFile|WriteFile|Fetch|PostFetch|HttpRequest|Type|Sleep|Add|Sum|Max|Min|Average|Round|Abs|Floor|Ceil|Sqrt|Pow|Exp|Log|Sin|Cos|Tan|Pi|E|Trim|Unique|Flatten|Enumerate|FromEntries|GetPath|Env|Args|Num|Str|Bool|List|Array|Dict|Length|Reverse|Uppercase|Lowercase|Split|Replace|Join|Get|Set|Remove|Keys|Values|Entries|Merge|Contains|Append|Slice|Format|Now|Random|ToJson|FromJson|Range|Debug|Zip|Expect|Assert|ExpectError|Use|Fixed|StartsWith|EndsWith|IndexOf|Prepend|Insert|First|Last|Repeat|PadStart|PadEnd|Match|FindAll|ReplaceAll|Sign|Trunc|Clamp|Between|Mod|Gcd|Lcm|Factorial|Product|Median|Mode|Variance|StdDev|Cumulative|Atan|Asin|Acos|Atan2|Degrees|Radians|Hypot|Cbrt|IsPrime|ToBase|FromBase|Capitalize|TitleCase|SwapCase|TrimStart|TrimEnd|TrimPrefix|TrimSuffix|Lines|Words|Chars|Center|Truncate|Wrap|IsBlank|Occurrences|CodePoint|FromCodePoint|SnakeCase|KebabCase|CamelCase|Distance|Take|Drop|TakeLast|Chunk|Sliding|Rotate|Compact|Union|Intersect|Difference|Transpose|Cartesian|Combinations|Shuffle|Sample|Tally|CountOf|IsEmpty|Pick|Omit|Invert|DeepMerge|SetPath|Default|Coalesce|IsNull|Compare|Date|DateParts|FormatDate|ParseDate|AddDays|AddMonths|DiffDays|Weekday|DaysInMonth|IsLeapYear|ToCsv|ParseCsv|Base64Encode|Base64Decode|UrlEncode|UrlDecode|EscapeHtml|Sha256|Uuid|Capture|CaptureAll|Log2|Log10|Percentile|BitAnd|BitOr|BitXor|ShiftLeft|ShiftRight|QueryString|ParseQuery|Basename|Dirname|Extension|JoinPath|Ask|AskJson)\\b"
         },
         {
           "name": "entity.name.function.popcorn",

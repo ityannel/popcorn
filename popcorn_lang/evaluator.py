@@ -769,6 +769,15 @@ class Evaluator:
             return right
 
         right = await self.eval(node.right, env)
+        if op[0] == "~":
+            # `a ~op b` は、どの算術演算子でも `(a op b) >> Trunc`
+            if not (_is_number(left) and _is_number(right)):
+                raise PopCornError("TypeError", f"{op} requires Num values")
+            return _to_num(math.trunc(self._apply_operator(op[1:], left, right)))
+        return self._apply_operator(op, left, right)
+
+    @staticmethod
+    def _apply_operator(op: str, left, right):
         if op == "+":
             if _is_number(left) and _is_number(right):
                 return _to_num(float(left) + float(right))
@@ -807,8 +816,8 @@ class Evaluator:
                 raise PopCornError("TypeError", "% requires Num values")
             if float(right) == 0.0:
                 raise PopCornError("RuntimeError", "Modulo by zero")
-            # 符号は、割られる数に合わせる（C・JS 方式）。`Div` が 0 の方向へ切り捨てるので、
-            # a == Div(a, b) * b + a % b が、いつでも成り立つ。`+ 0.0` は、-0.0 を 0.0 にするため。
+            # 符号は、割られる数に合わせる（C・JS 方式）。`~/` が 0 の方向へ切り捨てるので、
+            # 整数なら a == (a ~/ b) * b + a % b が成り立つ。`+ 0.0` は、-0.0 を 0.0 にするため。
             return _to_num(math.fmod(float(left), float(right)) + 0.0)
         if op in (">", "<", ">=", "<="):
             comparable = (_is_number(left) and _is_number(right)) or (
@@ -938,6 +947,8 @@ class Evaluator:
                 raise
             return res
 
+        if name == "Div":  # 以前あった標準関数
+            raise PopCornError("NameError", "Div was removed; write 'a ~/ b' instead")
         raise PopCornError("NameError", f"Function '{name}' is not defined.")
 
     async def _bind_params(self, name, params, current, node, caller_env, call_env, origin):

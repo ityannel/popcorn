@@ -138,3 +138,11 @@ assert.equal(
   localizeError("NetworkError: Fetch failed: HTTP Error 404: nope"),
   "通信エラー: 「Fetch」は失敗しました（状態 404: nope）。",
 );
+
+// `~`（小数点以下を捨てる）
+assert.equal(
+  localizeError("SyntaxError: After a value, '~' must be directly followed by + - * / % or ^, like 'a ~/ b' at line 1, column 3"),
+  "文法エラー: 値のうしろの ~ は、+ - * / % ^ のすぐ前に付けます（例: a ~/ b）。（1行目）",
+);
+assert.equal(localizeError("SyntaxError: '~' cannot be put before a value; to drop the fraction, write 'x >> Trunc' at line 2, column 1"), "文法エラー: ~ は値の前には付けられません。小数点以下を捨てるときは x >> Trunc と書きます。（2行目）");
+assert.equal(localizeError("NameError: Div was removed; write 'a ~/ b' instead"), "名前エラー: Div はなくなりました。代わりに a ~/ b と書きます。");

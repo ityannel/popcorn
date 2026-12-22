@@ -152,21 +152,6 @@ def builtin_Add(current, env, evaluator):
 BUILTIN_REGISTRY["Add"] = builtin_Add
 
 
-def builtin_Div(current, env, evaluator):
-    if isinstance(current, tuple) and len(current) == 2:
-        left = _as_whole_int(current[0], "Div requires two whole Num values")
-        right = _as_whole_int(current[1], "Div requires two whole Num values")
-        if right == 0:
-            raise PopCornError("RuntimeError", "Division by zero")
-        q = abs(left) // abs(right)
-        res = -q if (left < 0) ^ (right < 0) else q
-        return _to_num(res)
-    _type_error("Div requires (left, right) of two whole Num values")
-
-
-BUILTIN_REGISTRY["Div"] = builtin_Div
-
-
 def _items_of(current):
     """List、または値リスト（`(3, 5) >> Max`、`3 >> Max(5)`）を、要素の List にする。"""
     if isinstance(current, tuple):
