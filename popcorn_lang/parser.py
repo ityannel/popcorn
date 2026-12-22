@@ -804,6 +804,7 @@ class Parser:
 
     def parse_comp(self, left_node=None) -> ASTNode:
         left = left_node if left_node else self.parse_additive()
+        self._reject_stray_tilde()
         if self._is_comp_token(self.current()):
             tok = self.current()
             op = tok.value
@@ -812,6 +813,7 @@ class Parser:
                 self.advance()
                 op = "not in"
             right = self.parse_additive()
+            self._reject_stray_tilde()
             if self._is_comp_token(self.current()):
                 nxt = self.current()
                 raise ParseError(
@@ -820,12 +822,26 @@ class Parser:
             return ExpressionNode(tok.line, tok.column, left, op, right)
         return left
 
+    def _reject_stray_tilde(self) -> None:
+        """値のうしろの `~` は、算術演算子の直前だけ（`a ~/ b`）。`a ~ b` や `a ~== b` は書けない。"""
+        curr = self.current()
+        if (
+            curr is not None
+            and curr.type == "OPERATOR"
+            and curr.value == "~"
+            and curr.line == self.tokens[self.pos - 1].line
+        ):
+            raise ParseError(
+                "After a value, '~' must be directly followed by + - * / % or ^, like 'a ~/ b' "
+                f"at line {curr.line}, column {curr.column}"
+            )
+
     def parse_additive(self) -> ASTNode:
         left = self.parse_multiplicative()
         while (
             self.current()
             and self.current().type == "OPERATOR"
-            and self.current().value in ("+", "-")
+            and self.current().value in ("+", "-", "~+", "~-")
         ):
             token = self.current()
             self.advance()
@@ -839,7 +855,7 @@ class Parser:
         while (
             self.current()
             and self.current().type == "OPERATOR"
-            and self.current().value in ("*", "/", "%")
+            and self.current().value in ("*", "/", "%", "~*", "~/", "~%")
         ):
             token = self.current()
             self.advance()
@@ -858,6 +874,13 @@ class Parser:
             self.advance()
             right = self.parse_unary()
             return UnaryOpNode(line, col, op, right)
+        if curr.type == "OPERATOR" and curr.value in ("~", "~-"):
+            # `~x` は `x >> Trunc`。値の前の `~-x` は `~(-x)`
+            self.advance()
+            right = self.parse_unary()
+            if curr.value == "~-":
+                right = UnaryOpNode(curr.line, curr.column + 1, "-", right)
+            return UnaryOpNode(curr.line, curr.column, "~", right)
         return self.parse_power()
 
     def parse_power(self) -> ASTNode:
@@ -867,9 +890,9 @@ class Parser:
         """
         base = self.parse_postfix()
         curr = self.current()
-        if curr and curr.type == "OPERATOR" and curr.value == "^":
+        if curr and curr.type == "OPERATOR" and curr.value in ("^", "~^"):
             self.advance()
-            return ExpressionNode(curr.line, curr.column, base, "^", self.parse_unary())
+            return ExpressionNode(curr.line, curr.column, base, curr.value, self.parse_unary())
         return base
 
     def _parse_base_primary(self) -> ASTNode:

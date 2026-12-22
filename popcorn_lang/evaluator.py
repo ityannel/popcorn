@@ -730,6 +730,11 @@ class Evaluator:
             raise PopCornError(
                 "TypeError", f"Cannot negate non-number: {popcorn_type_name(right)}"
             )
+        if node.operator == "~":
+            right = await self.eval(node.right, env)
+            if not _is_number(right):
+                raise PopCornError("TypeError", "~ requires a Num value")
+            return _to_num(math.trunc(right))
         if node.operator == "not":
             right = await self.eval(node.right, env)
             if not isinstance(right, bool):
@@ -769,6 +774,15 @@ class Evaluator:
             return right
 
         right = await self.eval(node.right, env)
+        if op[0] == "~":
+            # `a ~op b` は、どの算術演算子でも `(a op b) >> Trunc`
+            if not (_is_number(left) and _is_number(right)):
+                raise PopCornError("TypeError", f"{op} requires Num values")
+            return _to_num(math.trunc(self._apply_operator(op[1:], left, right)))
+        return self._apply_operator(op, left, right)
+
+    @staticmethod
+    def _apply_operator(op: str, left, right):
         if op == "+":
             if _is_number(left) and _is_number(right):
                 return _to_num(float(left) + float(right))

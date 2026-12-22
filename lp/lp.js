@@ -68,7 +68,7 @@
     return `${ROOT}${EN ? "en/" : ""}playground/#code=${encodeSource(source)}`;
   }
 
-  const TOKEN = /(\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|`[^`\n]*`?)|(>[?!]?>)|\b(pop|when|else|as|and|or|not|in)\b|\b(true|false|null)\b|\b([A-Z][A-Za-z0-9_]*)\b|\b([a-z_][A-Za-z0-9_]*)\b|(@)|(\d+(?:\.\d+)?)|(::|==|!=|>=|<=|[+\-*/%^<>])|([.():,[\]{}])/g;
+  const TOKEN = /(\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|`[^`\n]*`?)|(>[?!]?>)|\b(pop|when|else|as|and|or|not|in)\b|\b(true|false|null)\b|\b([A-Z][A-Za-z0-9_]*)\b|\b([a-z_][A-Za-z0-9_]*)\b|(@)|(\d+(?:\.\d+)?)|(::|==|!=|>=|<=|~(?!\/\/)[+\-*/%^]|[+\-*/%^<>~])|([.():,[\]{}])/g;
 
   function tokenize(code) {
     const tokens = [];
