@@ -348,9 +348,10 @@ GALLERY = (
     },
     {
         "id": "write-tests",
+        "file": "discount_test.pop",
         "category": "テスト",
         "title": "テスト｜関数が正しいか確かめよう",
-        "description": "Test で始まる関数を書くと、実行のあとでテストとして呼ばれます。Expect の数を変えて、失敗の表示も見てみましょう。",
+        "description": "名前が _test.pop で終わるファイルでは、Test で始まる関数が、実行のあとでテストとして呼ばれます。Expect の数を変えて、失敗の表示も見てみましょう。",
         "interactive": False,
         "code": (
             "(price, rate) >> pop Discount:\n"
@@ -601,7 +602,7 @@ GALLERY_EN: dict[str, dict[str, str]] = {
     "write-tests": {
         "category": "Tests",
         "title": "Tests｜Check that a function is right",
-        "description": "Functions whose names start with Test run as tests after the program. Change a number in Expect to see a failure too.",
+        "description": "In a file whose name ends with _test.pop, functions whose names start with Test run as tests after the program. Change a number in Expect to see a failure too.",
         "code": (
             "(price, rate) >> pop Discount:\n"
             "    price * (100 - rate) / 100 >> Round.\n"

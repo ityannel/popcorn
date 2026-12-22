@@ -136,6 +136,7 @@ def test_examples_are_the_playground_gallery():
     for example in DATA["examples"]:
         assert example["code"] == gallery[example["id"]]["code"]
         assert example["interactive"] == bool(gallery[example["id"]]["interactive"])
+        assert example.get("file") == gallery[example["id"]].get("file")
 
 
 def test_lessons_are_the_playground_lessons():

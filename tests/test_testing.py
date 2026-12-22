@@ -4,8 +4,8 @@ import asyncio
 
 import pytest
 
-from popcorn_lang.cli import main
-from popcorn_lang.evaluator import PopCornError
+from popcorn_lang.cli import evaluate, main
+from popcorn_lang.evaluator import Evaluator, PopCornError
 from popcorn_lang.testing import (
     ERROR,
     FAILED,
@@ -14,6 +14,7 @@ from popcorn_lang.testing import (
     format_file_result,
     is_test_name,
     run_test_source,
+    run_tests_after_program,
 )
 from test_evaluator import run_code
 
@@ -249,6 +250,42 @@ def test_testing_functions_are_documented():
         assert f"| `{name}` |" in spec
         assert f"    {name}: {{ description:" in hover
     assert "| `AssertionError` |" in spec
+
+
+# --- Playground の実行ボタン -------------------------------------------------
+
+
+def run_in_playground(source, path):
+    async def run():
+        evaluator = Evaluator()
+        await evaluate(source, evaluator)
+        return await run_tests_after_program(evaluator, source, path)
+
+    return asyncio.run(run())
+
+
+def test_run_button_tests_only_test_files(capsys):
+    source = 'pop TestOne:\n    "called" >> Display.\n'
+    for path in (None, "main.pop", "tests/one.pop"):
+        assert run_in_playground(source, path) is None
+    assert "called" not in capsys.readouterr().out
+    assert run_in_playground(source, "tests/one_test.pop") == {"passed": 1, "total": 1, "error": None}
+    assert "called" in capsys.readouterr().out
+
+
+def test_run_button_leaves_ordinary_functions_named_test_alone(capsys):
+    source = "(score) >> pop TestScore:\n    score * 2.\n40 >> TestScore >> Display.\n"
+    assert run_in_playground(source, "main.pop") is None
+    assert capsys.readouterr().out == "80\n"
+
+
+def test_the_tests_sample_is_a_test_file():
+    from popcorn_lang.gallery import public_gallery
+
+    for lang in ("ja", "en"):
+        sample = next(item for item in public_gallery(lang) if item["id"] == "write-tests")
+        result = run_in_playground(sample["code"], sample["file"])
+        assert result == {"passed": 3, "total": 3, "error": None}
 
 
 # --- `>?>` の消し忘れ ------------------------------------------------------

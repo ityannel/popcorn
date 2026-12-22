@@ -290,6 +290,7 @@ window.POPCORN_LP = Object.assign(window.POPCORN_LP || {}, {
     },
     {
       "id": "write-tests",
+      "file": "discount_test.pop",
       "label": "Write tests",
       "emoji": "✅",
       "interactive": false,

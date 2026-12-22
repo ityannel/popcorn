@@ -2024,7 +2024,7 @@
     editor.scrollTop = 0;
     syncEditor();
     $$("#tryExamples .ex-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ex === id)));
-    $("#tryName").textContent = `${id}.pop`;
+    $("#tryName").textContent = ex.file || `${id}.pop`;
   }
   $("#tryExamples").addEventListener("click", (event) => {
     const b = event.target.closest("[data-ex]");
@@ -2129,7 +2129,7 @@
     $("#tryStop").hidden = false;
     setStatus("running", L("実行中…", "Running…"));
     toast(L("PopCorn を実行中…", "Running PopCorn…"), "run", 0);
-    worker.postMessage({ type: "run", source });
+    worker.postMessage({ type: "run", source, path: $("#tryName").textContent });
   }
 
   function runTry() {

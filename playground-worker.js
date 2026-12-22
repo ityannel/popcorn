@@ -183,9 +183,9 @@ try:
         "result": __result,
         "ast": json.loads(get_ast_json(__popcorn_source)),
     }
-    # Test で始まる関数があれば、実行のあとでテストとして呼ぶ（popcorn test と同じ）
+    # *_test.pop なら、実行のあとで Test で始まる関数をテストとして呼ぶ（popcorn test と同じ）
     __tests = None if __popcorn_lesson_id else await run_tests_after_program(
-        __evaluator, __popcorn_source
+        __evaluator, __popcorn_source, __popcorn_path
     )
     if __tests is not None:
         __payload["tests"] = __tests

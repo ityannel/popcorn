@@ -311,12 +311,17 @@ async def _report(paths, run, out) -> int:
     return 0 if total and all(result.ok for result in results) else 1
 
 
-async def run_tests_after_program(evaluator: Evaluator, source: str) -> dict | None:
-    """Playground 用。実行が終わったあと、テスト関数があれば実行して、報告を表示する。
+async def run_tests_after_program(evaluator: Evaluator, source: str, path: str | None) -> dict | None:
+    """Playground の実行ボタン用。`*_test.pop` を実行したあと、続けてテストして、報告を表示する。
 
-    テスト関数がなければ None。あれば {"passed": …, "total": …, "error": …} を返す
+    名前が `_test.pop` で終わらないファイルでは、`popcorn ファイル名` と同じく、テスト関数を呼ばない
+    （`TestScore` のような、テストではない関数を、名前だけで呼んでしまわないため）。
+
+    テストのファイルでないときと、テスト関数がないときは None。あれば {"passed": …, "total": …, "error": …} を返す
     （すべて成功なら error は None）。
     """
+    if path is None or not path.endswith(TEST_FILE_SUFFIXES):
+        return None
     tokens = Lexer(source).tokenize()
     program = Parser(tokens).parse()
     if not find_test_functions(program):

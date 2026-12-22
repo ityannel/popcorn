@@ -359,6 +359,7 @@ window.POPCORN_LP = {
     },
     {
       "id": "write-tests",
+      "file": "discount_test.pop",
       "label": "テストを書く",
       "emoji": "✅",
       "interactive": false,

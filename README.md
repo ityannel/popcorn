@@ -65,7 +65,8 @@ popcorn test calc_test.pop     # one file
 ```
 
 Failures are reported in Japanese with the expected and actual values and a
-hint. In the Playground, the Run button runs the tests after the program.
+hint. In the Playground, the Run button also runs the tests when the open file's
+name ends with `_test.pop`.
 See chapter 17 of the specification.
 
 ## Playground
