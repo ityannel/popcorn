@@ -212,8 +212,8 @@ console.log("Playground formatter parity tests passed.");
 {
   const { formatDocument } = globalThis.PopCornFormatter;
   // `~/` は、整形しても離れない
-  const source = "[7, 9]>>Map (@ ~/ 2)>>~Average>>x.";
-  const expected = "[7, 9] >> Map (@ ~/ 2) >> ~Average >> x.";
+  const source = "[7, 9]>>Map (@ ~/ 2)>>Average>>x.";
+  const expected = "[7, 9] >> Map (@ ~/ 2) >> Average >> x.";
   assert.equal(formatDocument(source), expected);
   assert.equal(formatInExtension(source), expected);
 }

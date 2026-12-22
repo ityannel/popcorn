@@ -874,13 +874,12 @@ class Parser:
             self.advance()
             right = self.parse_unary()
             return UnaryOpNode(line, col, op, right)
-        if curr.type == "OPERATOR" and curr.value in ("~", "~-"):
-            # `~x` は `x >> Trunc`。値の前の `~-x` は `~(-x)`
-            self.advance()
-            right = self.parse_unary()
-            if curr.value == "~-":
-                right = UnaryOpNode(curr.line, curr.column + 1, "-", right)
-            return UnaryOpNode(curr.line, curr.column, "~", right)
+        if curr.type == "OPERATOR" and curr.value.startswith("~"):
+            # 値の加工は左から右（`>>`）に書くので、値の前の `~` は認めない
+            raise ParseError(
+                "'~' cannot be put before a value; to drop the fraction, write 'x >> Trunc' "
+                f"at line {curr.line}, column {curr.column}"
+            )
         return self.parse_power()
 
     def parse_power(self) -> ASTNode:

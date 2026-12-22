@@ -343,7 +343,7 @@ class Lexer:
                 self.tokens.append(Token("OPERATOR", two, start_line, start_col))
                 continue
 
-            # `~`（小数点以下を捨てる）。算術演算子の直前なら、合わせて 1 つの演算子（`~/` など）
+            # `~/` など: 計算結果の小数点以下を捨てる演算子。単独の `~` は構文解析でエラーにする
             if ch == "~":
                 op = two if two[1:] in tuple("+-*/%^") and code[i + 1 : i + 3] != "//" else ch
                 for _ in op:

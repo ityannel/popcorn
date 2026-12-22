@@ -730,11 +730,6 @@ class Evaluator:
             raise PopCornError(
                 "TypeError", f"Cannot negate non-number: {popcorn_type_name(right)}"
             )
-        if node.operator == "~":
-            right = await self.eval(node.right, env)
-            if not _is_number(right):
-                raise PopCornError("TypeError", "~ requires a Num value")
-            return _to_num(math.trunc(right))
         if node.operator == "not":
             right = await self.eval(node.right, env)
             if not isinstance(right, bool):
