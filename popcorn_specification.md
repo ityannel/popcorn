@@ -623,10 +623,10 @@ OrExpr             = AndExpr { "or" AndExpr } .
 AndExpr            = NotExpr { "and" NotExpr } .
 NotExpr            = "not" NotExpr | CompareExpr .   (* 式の途中の not は UnaryExpr *)
 CompareExpr        = AddExpr [ ( "==" | "!=" | ">" | "<" | ">=" | "<=" | "in" | "not" "in" ) AddExpr ] .
-AddExpr            = MulExpr { ( "+" | "-" ) MulExpr } .
-MulExpr            = UnaryExpr { ( "*" | "/" | "%" ) UnaryExpr } .
+AddExpr            = MulExpr { ( "+" | "-" | "~+" | "~-" ) MulExpr } .
+MulExpr            = UnaryExpr { ( "*" | "/" | "%" | "~*" | "~/" | "~%" ) UnaryExpr } .
 UnaryExpr          = ( "-" | "not" ) UnaryExpr | PowerExpr .
-PowerExpr          = PostfixExpr [ "^" UnaryExpr ] .   (* 右結合。-2^2 は -(2^2) *)
+PowerExpr          = PostfixExpr [ ( "^" | "~^" ) UnaryExpr ] .   (* 右結合。-2^2 は -(2^2) *)
 PostfixExpr        = PrimaryExpr { "[" Expression "]" | "::" Identifier } .
 PrimaryExpr        = Literal | VariableName | "@" | InlineProcessCall
                    | "(" Pipeline ")" | ValueList | ListLiteral | DictLiteral .
