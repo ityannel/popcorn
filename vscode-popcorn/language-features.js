@@ -27,7 +27,6 @@ const STANDARD_FUNCTIONS = Object.freeze({
     Type: { description: "値の型名を文字列で返します。", output: "文字列" },
     Sleep: { description: "指定秒数だけ待機します。value >> Sleep(秒) なら、待ってから value をそのまま渡します。", output: "same" },
     Add: { description: "2 つの値を加算または連結します。", output: "数値" },
-    Div: { description: "2 つの整数を 0 の方向へ切り捨てて整数除算します。", output: "数値" },
     Sum: { description: "数値の配列を合計します。", output: "数値" },
     Max: { description: "配列の最大値を返します。(3, 5) >> Max のように値リストも使えます。", output: "要素" },
     Min: { description: "配列の最小値を返します。(3, 5) >> Min のように値リストも使えます。", output: "要素" },

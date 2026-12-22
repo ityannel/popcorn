@@ -145,3 +145,4 @@ assert.equal(
   "文法エラー: 値のうしろの ~ は、+ - * / % ^ のすぐ前に付けます（例: a ~/ b）。（1行目）",
 );
 assert.equal(localizeError("TypeError: ~ requires a Num value"), "型エラー: ~ は数の前に付けます（小数点以下を捨てます）。");
+assert.equal(localizeError("NameError: Div was removed; write 'a ~/ b' instead"), "名前エラー: Div はなくなりました。代わりに a ~/ b と書きます。");

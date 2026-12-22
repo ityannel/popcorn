@@ -821,8 +821,8 @@ class Evaluator:
                 raise PopCornError("TypeError", "% requires Num values")
             if float(right) == 0.0:
                 raise PopCornError("RuntimeError", "Modulo by zero")
-            # 符号は、割られる数に合わせる（C・JS 方式）。`Div` が 0 の方向へ切り捨てるので、
-            # a == Div(a, b) * b + a % b が、いつでも成り立つ。`+ 0.0` は、-0.0 を 0.0 にするため。
+            # 符号は、割られる数に合わせる（C・JS 方式）。`~/` が 0 の方向へ切り捨てるので、
+            # 整数なら a == (a ~/ b) * b + a % b が成り立つ。`+ 0.0` は、-0.0 を 0.0 にするため。
             return _to_num(math.fmod(float(left), float(right)) + 0.0)
         if op in (">", "<", ">=", "<="):
             comparable = (_is_number(left) and _is_number(right)) or (
@@ -952,6 +952,8 @@ class Evaluator:
                 raise
             return res
 
+        if name == "Div":  # 以前あった標準関数
+            raise PopCornError("NameError", "Div was removed; write 'a ~/ b' instead")
         raise PopCornError("NameError", f"Function '{name}' is not defined.")
 
     async def _bind_params(self, name, params, current, node, caller_env, call_env, origin):

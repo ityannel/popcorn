@@ -272,12 +272,11 @@ def test_unified_num_type_str_and_json():
 def test_numeric_rules_div_round_infinity():
     assert run_code("4 / 2.") == 2.0
     assert run_code("4 / 2 >> Type.") == "Num"
-    assert run_code("7 >> Div(2).") == 3
-    assert run_code("-7 >> Div(2).") == -3
-    assert run_code("7 >> Div(-2).") == -3
-    assert run_code("7 >> Div(2) >> Type.") == "Num"
-    expect_error("7 >> Div(0).", "RuntimeError")
-    expect_error("7.5 >> Div(2).", "TypeError")
+    assert run_code("7 ~/ 2.") == 3
+    assert run_code("-7 ~/ 2.") == -3
+    assert run_code("7 ~/ -2.") == -3
+    assert run_code("7 ~/ 2 >> Type.") == "Num"
+    expect_error("7 ~/ 0.", "RuntimeError")
 
     assert run_code('"5" >> Num.') == 5.0
     assert run_code('"5.5" >> Num >> Type.') == "Num"
@@ -713,9 +712,9 @@ def test_modulo_by_zero_is_a_runtime_error():
     expect_error("5 % 0.", "RuntimeError")
 
 
-def test_modulo_and_div_keep_the_division_identity():
+def test_modulo_and_whole_division_keep_the_division_identity():
     for a, b in [(7, 3), (-7, 3), (7, -3), (-7, -3), (6, 3), (-6, 3), (0, 5)]:
-        code = f"(({a}), ({b})) >> Div >> q. (q * ({b})) + (({a}) % ({b}))."
+        code = f"({a}) ~/ ({b}) >> q. (q * ({b})) + (({a}) % ({b}))."
         assert run_code(code) == a, (a, b)
 
 

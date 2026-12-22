@@ -26,11 +26,11 @@ def test_tilde_keeps_the_precedence_of_the_plain_operator():
     assert run_code("5.5 ~-1.7.") == 3
 
 
-def test_tilde_agrees_with_div_and_modulo_for_whole_numbers():
+def test_tilde_agrees_with_trunc_and_modulo_for_whole_numbers():
     for a in range(-12, 13):
         for b in (-5, -3, -1, 1, 2, 7):
             q = run_code(f"({a}) ~/ ({b}).")
-            assert q == run_code(f"(({a}), ({b})) >> Div.")
+            assert q == run_code(f"({a}) / ({b}) >> Trunc.")
             assert q * b + run_code(f"({a}) % ({b}).") == a
 
 
@@ -59,6 +59,11 @@ def test_tilde_errors():
             run_code(code)
     with pytest.raises(ParseError):
         run_code("~* 2.")
+
+
+def test_removed_div_points_to_the_tilde():
+    assert "~/" in expect_error("7 >> Div(2).", "NameError").message
+    assert run_code("(a, b) >> pop Div:\n    a / b\n(7, 2) >> Div.") == 3.5
 
 
 def test_tilde_before_a_comment_is_not_division():

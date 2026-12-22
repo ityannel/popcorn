@@ -63,7 +63,6 @@ ENTRIES = {
     "Break": ("Loop をここで終える", "End a Loop here", "0 >> Loop:\n    @ >> Break when @ >= 3.\n    @ + 1.", None),
     # 数
     "Add": ("足す・つなげる", "Add or join", "(2, 3) >> Add.", None),
-    "Div": ("割り算（整数）", "Whole-number division", "(17, 5) >> Div.", None),
     "Sum": ("合計", "Total", "[1, 2, 3] >> Sum.", None),
     "Average": ("平均", "Average", "[70, 80, 90] >> Average.", None),
     "Max": ("いちばん大きい", "The biggest", "[3, 9, 4] >> Max.", None),
@@ -285,7 +284,6 @@ Try / Catch | Any | Block | Any
 Return | Any | - | Any
 Break | Any | - | Any
 Add | (Num, Num) | - | Num
-Div | (Num, Num) | - | Num
 Sum | List | - | Num
 Average | List | - | Num
 Max | List | - | Num
@@ -500,7 +498,6 @@ ALTS = {
     "Return": ["5", "-3"],
     "Break": ["2", "10"],
     "Add": ["(10, -4)", '("pop", "corn")'],
-    "Div": ["(20, 4)", "(7, 2)"],
     "Sum": ["[10, 20, 30]", "[]"],
     "Average": ["[1, 2]", "[100]"],
     "Max": ["[-1, -5]", "[42]"],
