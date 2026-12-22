@@ -20,7 +20,7 @@
     heap >> Append(item) >> start.
     (start, (start >> Length) - 1) >> Loop as (h, i):
         h >> Break when i == 0.
-        i - 1 >> Div(2) >> parent.
+        (i - 1) ~/ 2 >> parent.
         h >> Break when h[parent][0] <= h[i][0].
         (h >> Swap(i, parent), parent)
 
