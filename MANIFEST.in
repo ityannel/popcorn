@@ -1,0 +1,4 @@
+include compiler/Cargo.toml compiler/Cargo.lock compiler/README.md
+recursive-include compiler/popc *.toml *.rs
+recursive-include compiler/popc-web *.toml *.rs
+recursive-include compiler/poprt *.toml *.lock *.rs

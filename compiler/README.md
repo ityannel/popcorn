@@ -11,6 +11,10 @@ PopCorn のソース
 
 ## 使いかた
 
+使う人が打つのは `popcorn prog.pop` だけでよい。`popcorn` コマンドが中で `popc` を呼び，`popc` がないときやまだ扱えないプログラムのときはインタプリタで動かす（`popcorn_lang/compiled.py`）。`pip install .` は，cargo と wasm32-unknown-unknown があれば `popc` もビルドして入れる（`setup.py`）。リポジトリの中では，下のようにビルドした `popc` がソースより新しければそれを使う。
+
+`popc` は開発用に直に動かすこともできる。
+
 ```sh
 cd compiler
 cargo build --release -p popc

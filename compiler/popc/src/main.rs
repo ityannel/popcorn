@@ -1,7 +1,10 @@
 use std::process::ExitCode;
 
+/// コンパイラがまだ扱えないときの終了コード（popcorn_lang/compiled.py と同じ）
+const EXIT_UNSUPPORTED: u8 = 75;
+
 fn usage() -> ExitCode {
-    eprintln!("usage: popc (ast | wat | run [--result]) <file.pop> [args...]");
+    eprintln!("usage: popc (ast | wat | run [--result] [--fallback]) <file.pop> [args...]");
     ExitCode::from(2)
 }
 
@@ -20,7 +23,9 @@ fn real_main() -> ExitCode {
     if args.len() < 2 {
         return usage();
     }
-    let result_mode = args.iter().take_while(|a| a.starts_with("--") || *a == &args[0]).any(|a| a == "--result");
+    let has_flag = |name: &str| args.iter().skip(1).take_while(|a| a.starts_with("--")).any(|a| a == name);
+    let result_mode = has_flag("--result");
+    let fallback = has_flag("--fallback");
     // ファイル名のあとの引数は，プログラムの `Args` になる
     let Some(fi) = args.iter().skip(1).position(|a| !a.starts_with("--")).map(|i| i + 1) else {
         return usage();
@@ -57,6 +62,10 @@ fn real_main() -> ExitCode {
         "run" => {
             let wasm = match popc::compile_file(&source, &file) {
                 Ok(w) => w,
+                // まだ扱えないもの。何も動かさず何も表示せずに終わり，popcorn コマンドがインタプリタで動かす
+                Err(e) if fallback && e.starts_with("popc:") => {
+                    return ExitCode::from(EXIT_UNSUPPORTED);
+                }
                 Err(e) => {
                     if result_mode && e.starts_with("SyntaxError") {
                         println!("--- error\n{e}");

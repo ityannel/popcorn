@@ -15,6 +15,7 @@ const SOURCE_FILES = [
   "pop_stdlib.py",
   "pop_ai.py",
   "cli.py",
+  "compiled.py",
   "playground_cli.py",
   "migrate.py",
   "modules.py",

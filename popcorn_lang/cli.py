@@ -8,6 +8,7 @@ import json
 import sys
 from pathlib import Path
 
+from .compiled import run_compiled
 from .evaluator import Evaluator, EvaluatorError, PopCornError
 from .i18n import t
 from .lexer import Lexer, LexerError
@@ -185,8 +186,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.ast:
             print(get_ast_json(source))
-        else:
-            asyncio.run(evaluate(source, args=args.args, path=args.file))
+            return 0
+        # ふだんはコンパイラで動かす。コンパイラが使えないときはインタプリタ
+        code = run_compiled(args.file, args.args)
+        if code is not None:
+            return code
+        asyncio.run(evaluate(source, args=args.args, path=args.file))
         return 0
     except MigrationError as exc:
         print(f"SyntaxError: {exc}")

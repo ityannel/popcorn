@@ -15,7 +15,9 @@ left to right through `>>`, and each statement ends with `.`.
 doubled >> Display.
 ```
 
-The current interpreter is implemented in Python. PopCorn is a language
+Programs run through the PopCorn compiler (PopCorn → WebAssembly, in
+`compiler/`). The Python interpreter in `popcorn_lang/` is the reference for the
+language, and runs programs where the compiler is not available. PopCorn is a language
 experiment, not a production runtime or security sandbox.
 
 ## Install
@@ -26,6 +28,10 @@ PopCorn requires Python 3.10 or newer.
 python -m pip install .
 popcorn --version
 ```
+
+To include the compiler, install [Rust](https://rustup.rs/) and run
+`rustup target add wasm32-unknown-unknown` first. Without them, the install
+still works and `popcorn` runs programs with the slower interpreter.
 
 For development:
 
@@ -39,6 +45,10 @@ python -m pytest
 ```bash
 popcorn program.pop
 ```
+
+The command is always `popcorn`: it uses the compiler when it can and falls back
+to the interpreter when it cannot. The results are the same. Set
+`POPCORN_ENGINE=interpreter` to always use the interpreter.
 
 Start the REPL by running `popcorn` without a file. Use `:quit` to exit.
 

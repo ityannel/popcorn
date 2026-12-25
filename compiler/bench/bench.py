@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -18,9 +19,9 @@ ROOT = HERE.parent.parent
 POPC = ROOT / "compiler" / "target" / "release" / "popc"
 
 
-def run(cmd: list[str]) -> tuple[float, str]:
+def run(cmd: list[str], **env: str) -> tuple[float, str]:
     start = time.perf_counter()
-    p = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
+    p = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT, env={**os.environ, **env})
     return time.perf_counter() - start, p.stdout + p.stderr
 
 
@@ -33,7 +34,7 @@ def main() -> int:
     results = []
     bad = 0
     for f in files:
-        ti, oi = run([sys.executable, str(ROOT / "popcorn.py"), str(f)])
+        ti, oi = run([sys.executable, str(ROOT / "popcorn.py"), str(f)], POPCORN_ENGINE="interpreter")
         tc, oc = run([str(POPC), "run", str(f)])
         same = oi == oc
         bad += not same

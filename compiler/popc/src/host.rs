@@ -105,7 +105,14 @@ fn now() -> Value {
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     let secs = t.as_secs() as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe { libc::localtime_r(&secs, &mut tm) };
+    #[cfg(not(windows))]
+    unsafe {
+        libc::localtime_r(&secs, &mut tm)
+    };
+    #[cfg(windows)]
+    unsafe {
+        libc::localtime_s(&mut tm, &secs)
+    };
     json!({
         "year": tm.tm_year + 1900,
         "month": tm.tm_mon + 1,
