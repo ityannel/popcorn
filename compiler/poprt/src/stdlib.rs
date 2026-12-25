@@ -1918,7 +1918,7 @@ fn py_float_repr(x: f64) -> String {
     }
 }
 
-fn to_json(v: Raw, out: &mut String) -> Result<(), Err> {
+pub(crate) fn to_json(v: Raw, out: &mut String) -> Result<(), Err> {
     match tag_of(v) {
         None => {
             let x = as_f64(v);
@@ -1971,10 +1971,10 @@ b!(b_ToJson, v, {
     ok_str(s)
 });
 
-struct JsonParser<'a> {
-    s: &'a [u8],
-    text: &'a str,
-    i: usize,
+pub(crate) struct JsonParser<'a> {
+    pub(crate) s: &'a [u8],
+    pub(crate) text: &'a str,
+    pub(crate) i: usize,
 }
 
 impl JsonParser<'_> {
@@ -1986,12 +1986,12 @@ impl JsonParser<'_> {
         let ch = before.chars().count();
         rt_err(format!("FromJson failed: {what}: line {line} column {col} (char {ch})"))
     }
-    fn ws(&mut self) {
+    pub(crate) fn ws(&mut self) {
         while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b'\t' | b'\n' | b'\r') {
             self.i += 1;
         }
     }
-    fn value(&mut self) -> R {
+    pub(crate) fn value(&mut self) -> R {
         self.ws();
         if self.i >= self.s.len() {
             return self.err("Expecting value");
@@ -2192,12 +2192,12 @@ fn show_value(v: Raw) -> String {
 fn difference_hint(expected: Raw, actual: Raw) -> Option<String> {
     let (et, at) = (type_name(expected), type_name(actual));
     if et != at {
-        let mut hint = format!("型がちがいます（期待した型: {et}、実際の型: {at}）。");
+        let mut hint = crate::host::tr(format!("型がちがいます（期待した型: {et}、実際の型: {at}）。"), format!("The types differ (expected type: {et}, actual type: {at}). "));
         let pair = [et, at];
         if pair.contains(&"Num") && pair.contains(&"Str") {
-            hint.push_str("数と文字列は、見た目が同じでも別の値です。Num や Str で型をそろえてから比べましょう。");
+            hint.push_str(&crate::host::tr("数と文字列は、見た目が同じでも別の値です。Num や Str で型をそろえてから比べましょう。", "A number and a string are different values even when they look the same. Convert with Num or Str before comparing."));
         } else if pair.contains(&"List") && pair.contains(&"Tuple") {
-            hint.push_str("値リスト (…) と List […] は別の値です。List で List に変換できます。");
+            hint.push_str(&crate::host::tr("値リスト (…) と List […] は別の値です。List で List に変換できます。", "A value list (…) and a List […] are different values. Convert with List."));
         }
         return Some(hint);
     }
@@ -2205,28 +2205,28 @@ fn difference_hint(expected: Raw, actual: Raw) -> Option<String> {
         "Num" => {
             let (e, a) = (as_f64(expected), as_f64(actual));
             if (e - a).abs() <= 1e-9 * 1f64.max(e.abs()).max(a.abs()) {
-                return Some("小数の計算では、ごく小さな誤差が出ることがあります。Round で桁をそろえてから比べましょう（例: @ >> Round(2)）。".into());
+                return Some(crate::host::tr("小数の計算では、ごく小さな誤差が出ることがあります。Round で桁をそろえてから比べましょう（例: @ >> Round(2)）。", "Decimal arithmetic can leave a tiny error. Round both values before comparing (for example @ >> Round(2))."));
             }
             None
         }
         "Str" => {
             let (e, a) = (sref(expected), sref(actual));
             if e.trim_matches(py_is_space) == a.trim_matches(py_is_space) {
-                return Some("前やうしろの空白や改行がちがいます。Trim で取り除けます。".into());
+                return Some(crate::host::tr("前やうしろの空白や改行がちがいます。Trim で取り除けます。", "Leading or trailing spaces or newlines differ. Trim removes them."));
             }
             if e.to_lowercase() == a.to_lowercase() {
-                return Some("大文字と小文字がちがいます。".into());
+                return Some(crate::host::tr("大文字と小文字がちがいます。", "Upper and lower case differ."));
             }
             None
         }
         "List" | "Tuple" => {
             let (e, a) = (items(expected), items(actual));
             if e.len() != a.len() {
-                return Some(format!("要素の数がちがいます（期待: {} 個、実際: {} 個）。", e.len(), a.len()));
+                return Some(crate::host::tr(format!("要素の数がちがいます（期待: {} 個、実際: {} 個）。", e.len(), a.len()), format!("The number of items differs (expected: {}, actual: {}).", e.len(), a.len())));
             }
             for (i, (w, g)) in e.iter().zip(a.iter()).enumerate() {
                 if !values_equal(*w, *g) {
-                    return Some(format!("添字 {i} の要素がちがいます（期待: {}、実際: {}）。", show_value(*w), show_value(*g)));
+                    return Some(crate::host::tr(format!("添字 {i} の要素がちがいます（期待: {}、実際: {}）。", show_value(*w), show_value(*g)), format!("The item at index {i} differs (expected: {}, actual: {}).", show_value(*w), show_value(*g))));
                 }
             }
             None
@@ -2235,15 +2235,15 @@ fn difference_hint(expected: Raw, actual: Raw) -> Option<String> {
             let (e, a) = (dmap(expected), dmap(actual));
             let missing: Vec<String> = e.keys().filter(|k| !a.contains_key(*k)).map(|k| format!("\"{k}\"")).collect();
             if !missing.is_empty() {
-                return Some(format!("キー {} がありません。", missing.join("、")));
+                return Some(crate::host::tr(format!("キー {} がありません。", missing.join("、")), format!("Missing key {}.", missing.join(", "))));
             }
             let extra: Vec<String> = a.keys().filter(|k| !e.contains_key(*k)).map(|k| format!("\"{k}\"")).collect();
             if !extra.is_empty() {
-                return Some(format!("期待していないキー {} があります。", extra.join("、")));
+                return Some(crate::host::tr(format!("期待していないキー {} があります。", extra.join("、")), format!("Unexpected key {}.", extra.join(", "))));
             }
             for (k, w) in e {
                 if !values_equal(*w, a[k]) {
-                    return Some(format!("キー \"{k}\" の値がちがいます（期待: {}、実際: {}）。", show_value(*w), show_value(a[k])));
+                    return Some(crate::host::tr(format!("キー \"{k}\" の値がちがいます（期待: {}、実際: {}）。", show_value(*w), show_value(a[k])), format!("The value of key \"{k}\" differs (expected: {}, actual: {}).", show_value(*w), show_value(a[k]))));
                 }
             }
             None
@@ -2273,11 +2273,11 @@ b!(b_Expect, v, {
             lines.push(sref(n).to_string());
         }
     }
-    lines.push("期待した値と、実際の値がちがいます。".to_string());
-    lines.push(format!("  期待した値: {}", show_value(expected)));
-    lines.push(format!("  実際の値:   {}", show_value(actual)));
+    lines.push(crate::host::tr("期待した値と、実際の値がちがいます。", "The actual value is not the expected value."));
+    lines.push(crate::host::tr(format!("  期待した値: {}", show_value(expected)), format!("  expected: {}", show_value(expected))));
+    lines.push(crate::host::tr(format!("  実際の値:   {}", show_value(actual)), format!("  actual:   {}", show_value(actual))));
     if let Some(h) = difference_hint(expected, actual) {
-        lines.push(format!("  ヒント: {h}"));
+        lines.push(crate::host::tr(format!("  ヒント: {h}"), format!("  hint: {h}")));
     }
     err("AssertionError", lines.join("\n"))
 });
@@ -2308,7 +2308,7 @@ b!(b_Assert, v, {
         "AssertionError",
         match note {
             Some(n) if !n.is_empty() => n.to_string(),
-            _ => "条件が true になりませんでした（false でした）。".to_string(),
+            _ => crate::host::tr("条件が true になりませんでした（false でした）。", "The condition was not true (it was false)."),
         },
     )
 });
@@ -2316,11 +2316,11 @@ b!(b_Assert, v, {
 /// ExpectError のエラーにならなかったとき（コード生成から呼ぶ）。result は借りて見る
 #[no_mangle]
 pub extern "C" fn rt_expect_error_none(result: Raw, wanted: Raw) -> Raw {
-    let mut lines = vec!["エラーになるはずでしたが、エラーになりませんでした。".to_string()];
+    let mut lines = vec![crate::host::tr("エラーになるはずでしたが、エラーになりませんでした。", "Expected an error, but there was none.")];
     if is_str(wanted) && !sref(wanted).is_empty() {
-        lines.push(format!("  期待したエラー: {}", sref(wanted)));
+        lines.push(crate::host::tr(format!("  期待したエラー: {}", sref(wanted)), format!("  expected error: {}", sref(wanted))));
     }
-    lines.push(format!("  実際の結果:     {}", show_value(result)));
+    lines.push(crate::host::tr(format!("  実際の結果:     {}", show_value(result)), format!("  actual result:  {}", show_value(result))));
     raise(Err { ty: "AssertionError".into(), msg: lines.join("\n") })
 }
 
@@ -2333,11 +2333,19 @@ pub extern "C" fn rt_expect_error_check(errd: Raw, wanted: Raw) -> Raw {
         if ty != sref(wanted) {
             return raise(Err {
                 ty: "AssertionError".into(),
-                msg: format!(
-                    "エラーにはなりましたが、エラーの分類がちがいます。\n  期待したエラー: {}\n  実際のエラー:   {}: {}",
-                    sref(wanted),
-                    ty,
-                    sref(m["message"])
+                msg: crate::host::tr(
+                    format!(
+                        "エラーにはなりましたが、エラーの分類がちがいます。\n  期待したエラー: {}\n  実際のエラー:   {}: {}",
+                        sref(wanted),
+                        ty,
+                        sref(m["message"])
+                    ),
+                    format!(
+                        "It raised an error, but of a different type.\n  expected error: {}\n  actual error:   {}: {}",
+                        sref(wanted),
+                        ty,
+                        sref(m["message"])
+                    ),
                 ),
             });
         }

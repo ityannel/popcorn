@@ -9,6 +9,7 @@
 pub mod builtins;
 pub mod err;
 pub mod format;
+pub mod host;
 pub mod io;
 pub mod ops;
 pub mod stdlib;
@@ -638,4 +639,18 @@ pub extern "C" fn rt_rest(cur: Raw, from: i32, fname: Raw, pname: Raw) -> Raw {
         inc(*x);
     }
     new_list(items)
+}
+
+/// `Use` で読んだファイルの中のエラーに，ファイルの名前を前につける（すでについていれば何もしない）
+#[no_mangle]
+pub extern "C" fn rt_err_prefix(shown: Raw) {
+    let shown = V(shown);
+    let prefix = format!("{}: ", shown.s());
+    STATE.with(|s| {
+        if let Some(e) = s.borrow_mut().error.as_mut() {
+            if !e.msg.starts_with(&prefix) {
+                e.msg = format!("{prefix}{}", e.msg);
+            }
+        }
+    });
 }

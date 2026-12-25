@@ -65,14 +65,20 @@ fn runtime_module(engine: &Engine) -> Result<Module> {
     Module::new(engine, POPRT)
 }
 
+/// ホストの状態：直前の答えと，プログラムに渡す引数
+pub struct Host {
+    reply: Vec<u8>,
+    pub args: Vec<String>,
+}
+
 /// 動かして，終了コードを返す。mode 1 は最後の値も表示する（適合テスト用）
-pub fn run(wasm: &[u8], mode: i32) -> Result<i32> {
+pub fn run(wasm: &[u8], mode: i32, args: Vec<String>) -> Result<i32> {
     let engine = engine()?;
     let rt = runtime_module(&engine)?;
     let prog = Module::new(&engine, wasm)?;
-    let mut store = Store::new(&engine, ());
+    let mut store = Store::new(&engine, Host { reply: vec![], args });
     let mut linker = Linker::new(&engine);
-    linker.func_wrap("host", "host_write", |mut caller: Caller<'_, ()>, fd: i32, ptr: i32, len: i32| {
+    linker.func_wrap("host", "host_write", |mut caller: Caller<'_, Host>, fd: i32, ptr: i32, len: i32| {
         let mem = caller.get_export("memory").and_then(|e| e.into_memory()).unwrap();
         let data = mem.data(&caller);
         let bytes = &data[ptr as usize..(ptr + len) as usize];
@@ -83,6 +89,20 @@ pub fn run(wasm: &[u8], mode: i32) -> Result<i32> {
             let _ = out.write_all(bytes);
             let _ = out.flush();
         }
+    })?;
+    linker.func_wrap("host", "host_call", |mut caller: Caller<'_, Host>, ptr: i32, len: i32| -> i32 {
+        let mem = caller.get_export("memory").and_then(|e| e.into_memory()).unwrap();
+        let req = mem.data(&caller)[ptr as usize..(ptr + len) as usize].to_vec();
+        let reply = crate::host::handle(&req, &caller.data().args);
+        let bytes = reply.into_bytes();
+        let n = bytes.len() as i32;
+        caller.data_mut().reply = bytes;
+        n
+    })?;
+    linker.func_wrap("host", "host_reply", |mut caller: Caller<'_, Host>, ptr: i32| {
+        let mem = caller.get_export("memory").and_then(|e| e.into_memory()).unwrap();
+        let reply = std::mem::take(&mut caller.data_mut().reply);
+        mem.data_mut(&mut caller)[ptr as usize..ptr as usize + reply.len()].copy_from_slice(&reply);
     })?;
     let rt_inst = linker.instantiate(&mut store, &rt)?;
     linker.instance(&mut store, "rt", rt_inst)?;

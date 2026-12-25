@@ -51,6 +51,7 @@ const RT_SIGS: &[(&str, &str)] = &[
     ("rt_group_add", "(param i64 i64 i64) (result i64)"),
     ("rt_update_path", "(param i64 i64 i64) (result i64)"),
     ("rt_raise", "(param i64 i64) (result i64)"),
+    ("rt_err_prefix", "(param i64)"),
     ("rt_raise_name", "(param i32 i64) (result i64)"),
     ("rt_err_line", "(param i32 i32)"),
     ("rt_err_dict", "(result i64)"),
@@ -375,9 +376,134 @@ impl Func {
     }
 }
 
+#[derive(Clone)]
 struct UserFn {
     params: Vec<Param>,
     wat: String,
+}
+
+/// `Use` が読むファイルの探し方（CLI はディスク，Playground はブラウザの中のファイル）
+pub trait ModuleLoader {
+    /// 書かれたパスを，ファイルを一意に表す key にする
+    fn resolve(&self, path: &str, importer: Option<&str>) -> String;
+    /// 中身。読めなければ Err（かっこの中に出す説明）
+    fn read(&self, key: &str) -> Result<String, String>;
+    /// エラーに出すときのファイルの名前
+    fn display(&self, key: &str) -> String {
+        key.to_string()
+    }
+}
+
+/// ディスクのファイル
+pub struct FileLoader;
+
+impl ModuleLoader for FileLoader {
+    fn resolve(&self, path: &str, importer: Option<&str>) -> String {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let base = match importer {
+            Some(i) => {
+                let p = std::path::Path::new(i);
+                let abs = if p.is_absolute() { p.to_path_buf() } else { cwd.join(p) };
+                abs.parent().map(|x| x.to_path_buf()).unwrap_or(cwd.clone())
+            }
+            None => cwd,
+        };
+        normpath(&base.join(path).to_string_lossy())
+    }
+    fn read(&self, key: &str) -> Result<String, String> {
+        match std::fs::read_to_string(key) {
+            Ok(s) => Ok(s),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(format!("no such file: {key}")),
+            Err(e) => {
+                let text = e.to_string();
+                let text = text.split(" (os error").next().unwrap_or(&text).to_string();
+                Err(match e.raw_os_error() {
+                    Some(code) => format!("[Errno {code}] {text}: '{key}'"),
+                    None => text,
+                })
+            }
+        }
+    }
+    fn display(&self, key: &str) -> String {
+        let cwd = normpath(&std::env::current_dir().unwrap_or_default().to_string_lossy());
+        relpath(key, &cwd)
+    }
+}
+
+/// Playground のファイル（パス → 中身）
+pub struct VirtualLoader {
+    pub files: HashMap<String, String>,
+}
+
+impl ModuleLoader for VirtualLoader {
+    fn resolve(&self, path: &str, importer: Option<&str>) -> String {
+        let joined = if let Some(p) = path.strip_prefix('/') {
+            p.trim_start_matches('/').to_string()
+        } else {
+            let dir = importer.and_then(|i| i.rsplit_once('/').map(|(d, _)| d.to_string())).unwrap_or_default();
+            if dir.is_empty() { path.to_string() } else { format!("{dir}/{path}") }
+        };
+        normpath(&joined)
+    }
+    fn read(&self, key: &str) -> Result<String, String> {
+        self.files
+            .iter()
+            .find(|(k, _)| normpath(k.trim_start_matches('/')) == key)
+            .map(|(_, v)| v.clone())
+            .ok_or_else(|| format!("no file '{key}' in the Playground"))
+    }
+}
+
+/// `a/./b/../c` → `a/c`（Python の normpath）
+pub fn normpath(p: &str) -> String {
+    let abs = p.starts_with('/');
+    let mut parts: Vec<&str> = vec![];
+    for c in p.split('/') {
+        match c {
+            "" | "." => {}
+            ".." => {
+                if parts.last().is_some_and(|x| *x != "..") {
+                    parts.pop();
+                } else if !abs {
+                    parts.push("..");
+                }
+            }
+            _ => parts.push(c),
+        }
+    }
+    let body = parts.join("/");
+    if abs {
+        format!("/{body}")
+    } else if body.is_empty() {
+        ".".into()
+    } else {
+        body
+    }
+}
+
+/// base から見た path（Python の os.path.relpath）
+fn relpath(path: &str, base: &str) -> String {
+    let a: Vec<&str> = path.split('/').filter(|x| !x.is_empty()).collect();
+    let b: Vec<&str> = base.split('/').filter(|x| !x.is_empty()).collect();
+    let common = a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count();
+    let mut out: Vec<&str> = vec![".."; b.len() - common];
+    out.extend(&a[common..]);
+    if out.is_empty() { ".".into() } else { out.join("/") }
+}
+
+/// 読んだファイル（コンパイルは 1 回だけ）
+struct Loaded {
+    id: usize,
+    shown: String,
+    exports: Vec<(String, UserFn)>,
+}
+
+/// `Use` 1 つぶんの，本体の始めにすること
+enum UseStep {
+    /// ファイルの本体を（まだなら）動かす
+    Run { id: usize, shown: String },
+    /// エラーを起こす
+    Raise { ty: &'static str, msg: String },
 }
 
 /// 値が `@` を書きかえない・名前を束縛しない式か（子の環境を作らずに計算してよいか）
@@ -549,6 +675,13 @@ pub struct Compiler {
     builtins: HashSet<String>,
     used_builtins: BTreeSet<String>,
     user: HashMap<String, UserFn>,
+    /// いまコンパイルしているファイルの名前の前置き（本体は ""）
+    prefix: String,
+    loader: Box<dyn ModuleLoader>,
+    loaded: HashMap<String, Loaded>,
+    loading: Vec<String>,
+    /// ファイルの本体の数
+    n_modules: usize,
     global_names: BTreeSet<String>,
     global_ids: HashMap<String, usize>,
     fn_caps: BTreeMap<String, BTreeSet<String>>,
@@ -564,6 +697,16 @@ pub struct Compiler {
 }
 
 pub fn compile(program: &Node, builtins: HashSet<String>) -> Result<String, String> {
+    compile_with(program, builtins, Box::new(FileLoader), None)
+}
+
+/// file は本体のファイルの key（`Use` のパスはそのフォルダーから探す）
+pub fn compile_with(
+    program: &Node,
+    builtins: HashSet<String>,
+    loader: Box<dyn ModuleLoader>,
+    file: Option<String>,
+) -> Result<String, String> {
     let mut c = Compiler {
         fns: vec![],
         done: vec![],
@@ -574,6 +717,11 @@ pub fn compile(program: &Node, builtins: HashSet<String>) -> Result<String, Stri
         builtins,
         used_builtins: BTreeSet::new(),
         user: HashMap::new(),
+        prefix: String::new(),
+        loader,
+        loaded: HashMap::new(),
+        loading: vec![],
+        n_modules: 0,
         global_names: BTreeSet::new(),
         global_ids: HashMap::new(),
         fn_caps: BTreeMap::new(),
@@ -584,7 +732,7 @@ pub fn compile(program: &Node, builtins: HashSet<String>) -> Result<String, Stri
         last_uses: HashSet::new(),
         errors: vec![],
     };
-    c.program(program);
+    c.program(program, file.as_deref(), "$main_body")?;
     if !c.errors.is_empty() {
         return Err(c.errors.join("\n"));
     }
@@ -644,8 +792,13 @@ impl Compiler {
     }
 
     fn global_var(&mut self, name: &str) -> String {
+        let key = format!("{}{name}", self.prefix);
+        self.global_key(&key)
+    }
+
+    fn global_key(&mut self, key: &str) -> String {
         let n = self.global_ids.len();
-        let id = *self.global_ids.entry(name.to_string()).or_insert(n);
+        let id = *self.global_ids.entry(key.to_string()).or_insert(n);
         format!("$g{id}")
     }
 
@@ -937,7 +1090,8 @@ impl Compiler {
                 if kind == ScopeKind::Call {
                     if self.global_names.contains(name) {
                         let FnKind::User(fname) = self.fns[j].kind.clone() else { unreachable!() };
-                        self.fn_caps.entry(fname.clone()).or_default().insert(name.to_string());
+                        let key = format!("{}{name}", self.prefix);
+                        self.fn_caps.entry(fname.clone()).or_default().insert(key);
                         cands.push(Cand::FnGlobal(fname));
                     }
                     break 'outer;
@@ -1128,8 +1282,91 @@ impl Compiler {
 
     // ---- プログラム ----
 
-    fn program(&mut self, program: &Node) {
+    /// ファイル 1 つ（本体か，`Use` で読んだもの）をコンパイルする
+    fn program(&mut self, program: &Node, file: Option<&str>, body_name: &str) -> Result<(), String> {
         let Kind::Program { statements } = &program.kind else { unreachable!() };
+        let local_names: Vec<String> = statements
+            .iter()
+            .filter_map(|st| if let Kind::FunctionDef { name, .. } = &st.kind { Some(name.clone()) } else { None })
+            .collect();
+        // 先に `Use` のファイルを読む（そのファイルの関数を，この中から呼べるように）
+        let mut steps: Vec<(UseStep, (usize, usize))> = vec![];
+        let mut imported: HashMap<String, UserFn> = HashMap::new();
+        let mut origins: HashMap<String, (String, String)> = HashMap::new();
+        for st in statements {
+            let Kind::Use { path, names } = &st.kind else { continue };
+            let at = (st.line, st.column);
+            let key = self.loader.resolve(path, file);
+            if let Some(i) = self.loading.iter().position(|k| *k == key) {
+                let mut chain: Vec<String> = self.loading[i..].iter().map(|k| self.loader.display(k)).collect();
+                chain.push(self.loader.display(&key));
+                steps.push((UseStep::Raise { ty: "RuntimeError", msg: format!("Files use each other in a circle: {}", chain.join(" -> ")) }, at));
+                break;
+            }
+            if !self.loaded.contains_key(&key) {
+                let source = match self.loader.read(&key) {
+                    Ok(s) => s,
+                    Err(detail) => {
+                        steps.push((UseStep::Raise { ty: "IOError", msg: format!("Use: cannot read '{path}' ({detail})") }, at));
+                        break;
+                    }
+                };
+                let shown = self.loader.display(&key);
+                let module = crate::parser::parse_source(&source).map_err(|m| format!("SyntaxError: {shown}: {m}"))?;
+                // 構文木は最後まで使う（last_uses が場所を覚えている）
+                let module: &'static Node = Box::leak(Box::new(module));
+                let id = self.n_modules;
+                self.n_modules += 1;
+                let saved = (
+                    std::mem::replace(&mut self.prefix, format!("m{id}:")),
+                    std::mem::take(&mut self.user),
+                    std::mem::take(&mut self.global_names),
+                );
+                self.loading.push(key.clone());
+                let r = self.program(module, Some(&key), &format!("$mod{id}_body"));
+                self.loading.pop();
+                let exports: Vec<(String, UserFn)> = {
+                    let Kind::Program { statements } = &module.kind else { unreachable!() };
+                    statements
+                        .iter()
+                        .filter_map(|st| if let Kind::FunctionDef { name, .. } = &st.kind { Some(name.clone()) } else { None })
+                        .filter_map(|n| self.user.get(&n).map(|u| (n, u.clone())))
+                        .collect()
+                };
+                (self.prefix, self.user, self.global_names) = saved;
+                r?;
+                self.loaded.insert(key.clone(), Loaded { id, shown, exports });
+            }
+            let m = &self.loaded[&key];
+            steps.push((UseStep::Run { id: m.id, shown: m.shown.clone() }, at));
+            let all: Vec<String> = m.exports.iter().map(|(n, _)| n.clone()).collect();
+            let wanted = names.clone().unwrap_or(all);
+            let mut bad = None;
+            for n in wanted {
+                let Some((_, uf)) = m.exports.iter().find(|(x, _)| *x == n) else {
+                    bad = Some(format!("'{path}' has no function '{n}'"));
+                    break;
+                };
+                if local_names.contains(&n) {
+                    bad = Some(format!(
+                        "Function '{n}' is defined in this file and also comes from '{path}'; rename one, or choose names with Use(...)"
+                    ));
+                    break;
+                }
+                if let Some((k, p)) = origins.get(&n) {
+                    if *k != key {
+                        bad = Some(format!("Function '{n}' comes from both '{p}' and '{path}'; choose names with Use(...)"));
+                        break;
+                    }
+                }
+                origins.insert(n.clone(), (key.clone(), path.clone()));
+                imported.insert(n, uf.clone());
+            }
+            if let Some(msg) = bad {
+                steps.push((UseStep::Raise { ty: "NameError", msg }, at));
+                break;
+            }
+        }
         let mut names = BTreeSet::new();
         for st in statements {
             if !matches!(st.kind, Kind::FunctionDef { .. }) {
@@ -1137,20 +1374,14 @@ impl Compiler {
             }
         }
         self.global_names = names;
-        let user_names: HashSet<String> = statements
-            .iter()
-            .filter_map(|st| if let Kind::FunctionDef { name, .. } = &st.kind { Some(name.clone()) } else { None })
-            .collect();
+        let user_names: HashSet<String> = local_names.iter().cloned().chain(imported.keys().cloned()).collect();
         let mut live = HashSet::new();
         last_uses(program, &mut live, &mut self.last_uses, &user_names);
+        self.user = imported;
         for st in statements {
-            match &st.kind {
-                Kind::FunctionDef { name, params, .. } => {
-                    let id = self.fn_id(name);
-                    self.user.insert(name.clone(), UserFn { params: params.clone(), wat: format!("$u{id}") });
-                }
-                Kind::Use { .. } => self.unsupported("Use", st),
-                _ => {}
+            if let Kind::FunctionDef { name, params, .. } = &st.kind {
+                let id = self.fn_id(&format!("{}{name}", self.prefix));
+                self.user.insert(name.clone(), UserFn { params: params.clone(), wat: format!("$u{id}") });
             }
         }
         for st in statements {
@@ -1170,14 +1401,45 @@ impl Compiler {
         let result = self.local("i64");
         self.e(&format!("i64.const {NULL}"));
         self.e(&format!("local.set {result}"));
+        // `Use` のファイルの本体を動かす（1 回だけ）
+        for (step, at) in steps {
+            self.f().lines.push(at);
+            match step {
+                UseStep::Raise { ty, msg } => self.raise(ty, &msg),
+                UseStep::Run { id, shown } => {
+                    self.e(&format!("global.get $done{id}"));
+                    self.e("i32.eqz");
+                    self.e("if");
+                    self.e("i32.const 1");
+                    self.e(&format!("global.set $done{id}"));
+                    self.e(&format!("call $mod{id}_body"));
+                    let t = self.local("i64");
+                    self.e(&format!("local.tee {t}"));
+                    self.e("i64.const 48");
+                    self.e("i64.shr_u");
+                    self.e("i64.const 0xFFFE");
+                    self.e("i64.eq");
+                    self.e("if");
+                    self.push_str(&shown);
+                    self.e("call $rt_err_prefix");
+                    self.e(&format!("local.get {t}"));
+                    self.e("return");
+                    self.e("end");
+                    self.e(&format!("local.get {t}"));
+                    self.drop_v();
+                    self.e("end");
+                }
+            }
+            self.f().lines.pop();
+        }
         for st in statements {
             match &st.kind {
                 Kind::Use { .. } => {}
                 Kind::FunctionDef { name, .. } => {
-                    let fid = self.fn_id(name);
-                    let caps: Vec<String> = self.fn_caps.get(name).map(|s| s.iter().cloned().collect()).unwrap_or_default();
+                    let fid = self.fn_id(&format!("{}{name}", self.prefix));
+                    let caps: Vec<String> = self.fn_caps.get(&format!("{}{name}", self.prefix)).map(|s| s.iter().cloned().collect()).unwrap_or_default();
                     for x in caps {
-                        let g = self.global_var(&x);
+                        let g = self.global_key(&x);
                         self.e(&format!("global.get {g}"));
                         self.e("call $dup");
                         self.e(&format!("global.set $cap{fid}_{}", &g[2..]));
@@ -1195,7 +1457,8 @@ impl Compiler {
         }
         self.e(&format!("local.get {result}"));
         let f = self.fns.pop().unwrap();
-        self.finish_fn(f, "$main_body", "(result i64)", "");
+        self.finish_fn(f, body_name, "(result i64)", "");
+        Ok(())
     }
 
     /// 文の値（スキップなら UNDEF）がスタックにある。スキップでなければ result にする
@@ -1233,8 +1496,9 @@ impl Compiler {
     // ---- 関数 ----
 
     fn user_function(&mut self, name: &str, params: &[Param], block: &Node) {
-        let id = self.fn_id(name);
-        self.fns.push(Func::new(FnKind::User(name.to_string())));
+        let key = format!("{}{name}", self.prefix);
+        let id = self.fn_id(&key);
+        self.fns.push(Func::new(FnKind::User(key)));
         self.push_scope(ScopeKind::Call, "$cur".into());
         self.f().lines.push((block.line, block.column));
         self.bind_params(name, params, block);
@@ -2660,6 +2924,9 @@ impl Compiler {
         }
         m.push_str("  (global $depth (mut i32) (i32.const 0))\n");
         m.push_str("  (global $origins (mut i32) (i32.const 0))\n");
+        for i in 0..self.n_modules {
+            let _ = writeln!(m, "  (global $done{i} (mut i32) (i32.const 0))");
+        }
         for (_, id) in self.global_ids.iter() {
             let _ = writeln!(m, "  (global $g{id} (mut i64) (i64.const {UNDEF}))");
         }

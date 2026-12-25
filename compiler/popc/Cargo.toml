@@ -6,7 +6,9 @@ description = "PopCorn compiler: PopCorn -> WebAssembly"
 license = "MIT"
 
 [dependencies]
+libc = "0.2.192"
 serde_json = { version = "1", features = ["preserve_order"] }
+ureq = { version = "2", features = ["native-certs"] }
 wasmparser = "0.245"
 wasmtime = { version = "51", default-features = false, features = ["cranelift", "runtime", "std"] }
 wat = "1.264.0"
