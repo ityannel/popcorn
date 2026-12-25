@@ -361,7 +361,8 @@ function runPopCornFile(filePath) {
     const child = spawn(runtime.command, runtime.args, {
         cwd: path.dirname(filePath),
         windowsHide: true,
-        env: { ...process.env, POPCORN_TRACE_FILE: tracePath }
+        // 途中の値を書き出すのはインタプリタだけなので、流れの表示を開いているときだけ頼む（ふだんは速いコンパイラ）
+        env: flowPanels.has(filePath) ? { ...process.env, POPCORN_TRACE_FILE: tracePath } : process.env
     });
     child.stdout.on('data', data => resultsChannel.append(data.toString()));
     child.stderr.on('data', data => resultsChannel.append(data.toString()));

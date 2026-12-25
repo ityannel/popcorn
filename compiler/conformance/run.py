@@ -59,7 +59,7 @@ def main():
             print(name)
     for name, out, want in failed[: args.show]:
         print(f"\n=== {name}\n--- got:\n{out[:1500]}\n--- want:\n{want[:1500]}")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

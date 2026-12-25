@@ -21,7 +21,40 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: python -m pytest
       - run: python -m build
+        env:
+          POPCORN_BUILD_COMPILER: "0"
       - run: popcorn --version
+
+  # `pip install` でコンパイラ（popc）が入り、`popcorn` コマンドがそれで動くこと
+  compiler:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: rustup target add wasm32-unknown-unknown
+      - run: python -m pip install pytest build
+      - run: python -m build --wheel
+        env:
+          POPCORN_BUILD_COMPILER: "1"
+      - run: python -m pip install --no-index --find-links dist popcorn-lang
+      - name: Check that the installed command has the compiler
+        working-directory: compiler
+        run: python -P -c "from popcorn_lang.compiled import PACKAGE, find_popc; p = find_popc(); print(p); assert p and p.parent == PACKAGE / '_bin'"
+      - run: python -m pytest tests/test_compiled.py
+      - if: runner.os == 'Linux'
+        run: python compiler/conformance/run.py --show 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: popcorn-wheel-${{ matrix.os }}
+          path: dist/*.whl
 
   vscode:
     runs-on: ubuntu-latest
