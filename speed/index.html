@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>はやさくらべ | PopCorn</title>
+  <meta name="description" content="同じ PopCorn のプログラムを，インタプリタとコンパイラで動かして，かかった時間をくらべます。">
+  <link rel="icon" href="/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap">
+  <style>
+    @font-face { font-family: "CP Period"; src: url("/lp/fonts/cp-period.woff2") format("woff2"); font-display: swap; }
+    :root { --bg: #fff4eb; --ink: #13204a; --blue: #2f6bff; --orange: #ff8a3d; --paper: #fffdf9; --muted: #5a6486; }
+    * { box-sizing: border-box; }
+    html { background: var(--bg); color: var(--ink); }
+    body { margin: 0; font-family: "DotGothic16", "Hiragino Kaku Gothic ProN", sans-serif; line-height: 1.6; }
+    a { color: var(--blue); }
+    header { padding: 28px 6vw 8px; display: flex; flex-wrap: wrap; align-items: end; gap: 6px 24px; }
+    header a.home { color: var(--ink); text-decoration: none; font-family: "CP Period", "DotGothic16", sans-serif; font-size: 22px; letter-spacing: 0; }
+    h1 { margin: 0; font-family: "CP Period", "DotGothic16", sans-serif; font-weight: 400; font-synthesis: none; font-size: clamp(40px, 7vw, 76px); line-height: 1; }
+    h1 small { display: block; font-family: "DotGothic16", sans-serif; font-size: clamp(18px, 2.4vw, 26px); margin-top: 8px; }
+    main { padding: 8px 6vw 48px; display: grid; gap: 20px; }
+    .lead { margin: 0; max-width: 46em; }
+    .box { border: 3px solid var(--ink); background: var(--paper); }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .controls label { font-size: 15px; }
+    select, button { font: inherit; font-size: 16px; border: 3px solid var(--ink); background: var(--paper); color: var(--ink); padding: 8px 12px; border-radius: 0; }
+    button.go { background: var(--blue); color: #fff; padding: 10px 28px; cursor: pointer; }
+    button.go:disabled { background: #9aa6c8; cursor: progress; }
+    textarea { display: block; width: 100%; min-height: 220px; resize: vertical; border: 0; padding: 14px 16px; background: transparent; color: var(--ink); font: 14px/1.55 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; tab-size: 4; }
+    .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 760px) { .lanes { grid-template-columns: 1fr; } }
+    .lane { display: grid; grid-template-rows: auto auto 1fr; min-height: 260px; }
+    .lane h2 { margin: 0; padding: 10px 16px; border-bottom: 3px solid var(--ink); font-size: 18px; font-weight: 400; display: flex; justify-content: space-between; gap: 8px; }
+    .lane h2 span.how { color: var(--muted); font-size: 14px; }
+    .lane.interp h2 { background: #ffe1cc; }
+    .lane.comp h2 { background: #d9e4ff; }
+    .time { padding: 10px 16px 4px; font-family: "CP Period", "DotGothic16", sans-serif; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.1; }
+    .time .unit { font-family: "DotGothic16", sans-serif; font-size: 18px; margin-left: 4px; }
+    .detail { padding: 0 16px; color: var(--muted); font-size: 14px; min-height: 1.6em; }
+    pre { margin: 8px 16px 16px; padding: 10px 12px; background: #f4efe8; border: 2px solid #e2d8cc; min-height: 80px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 13px/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+    pre.error { color: #b3261e; }
+    .result { padding: 16px; display: grid; gap: 12px; }
+    .result .ratio { font-size: clamp(20px, 3vw, 28px); }
+    .result .ratio b { font-family: "CP Period", "DotGothic16", sans-serif; font-weight: 400; font-size: 1.6em; color: var(--blue); }
+    .bar { display: grid; grid-template-columns: 9.5em 1fr; gap: 10px; align-items: center; font-size: 15px; }
+    .bar .track { height: 26px; border: 2px solid var(--ink); background: var(--bg); }
+    .bar .fill { height: 100%; width: 0; transition: width .5s steps(12); }
+    .bar.interp .fill { background: var(--orange); }
+    .bar.comp .fill { background: var(--blue); }
+    .same { font-size: 15px; }
+    .note { margin: 0; color: var(--muted); font-size: 14px; max-width: 52em; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="home" href="/">PopCorn</a>
+    <h1>Speed<small>はやさくらべ</small></h1>
+  </header>
+  <main>
+    <p class="lead">同じプログラムを，いつもの<strong>インタプリタ</strong>（Python で 1 行ずつ読んで動かす）と，新しい<strong>コンパイラ</strong>（先に WebAssembly に変えてから動かす）で動かして，かかった時間をくらべます。どちらもこのブラウザの中で動きます。</p>
+
+    <div class="controls">
+      <label for="sample">見本</label>
+      <select id="sample">
+        <option value="sieve">エラトステネスのふるい（List に Set をくり返す）</option>
+        <option value="fib">フィボナッチ数（再帰）</option>
+        <option value="dijkstra">ダイクストラ法（最短経路）</option>
+        <option value="strings">文字列の補間・分割・置換</option>
+        <option value="tally">Dict の集計</option>
+        <option value="schrodinger">シュレディンガー方程式（時間がかかります）</option>
+      </select>
+      <button id="go" class="go" type="button" disabled>準備中…</button>
+    </div>
+
+    <div class="box"><textarea id="code" spellcheck="false" aria-label="PopCorn のプログラム（書きかえられます）"></textarea></div>
+
+    <div class="box result hidden" id="result" aria-live="polite">
+      <div class="ratio" id="ratio"></div>
+      <div class="bar interp"><span>インタプリタ</span><div class="track"><div class="fill" id="barInterp"></div></div></div>
+      <div class="bar comp"><span>コンパイラ</span><div class="track"><div class="fill" id="barComp"></div></div></div>
+      <div class="same" id="same"></div>
+    </div>
+
+    <div class="lanes">
+      <section class="box lane interp">
+        <h2>インタプリタ <span class="how">Python（Pyodide）</span></h2>
+        <div><div class="time" id="timeInterp">—</div><div class="detail" id="detailInterp">Python を読みこんでいます…</div></div>
+        <pre id="outInterp"></pre>
+      </section>
+      <section class="box lane comp">
+        <h2>コンパイラ <span class="how">popc → WebAssembly</span></h2>
+        <div><div class="time" id="timeComp">—</div><div class="detail" id="detailComp">コンパイラを読みこんでいます…</div></div>
+        <pre id="outComp"></pre>
+      </section>
+    </div>
+
+    <p class="note">インタプリタの時間はプログラムを動かしていたあいだ，コンパイラの時間は WebAssembly への変換と実行を合わせた時間です。Python やコンパイラを読みこむ時間は入れていません。数字はパソコンやブラウザによって変わります。</p>
+  </main>
+
+  <script>
+  (() => {
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      sample: $("sample"), code: $("code"), go: $("go"), result: $("result"), ratio: $("ratio"), same: $("same"),
+      barInterp: $("barInterp"), barComp: $("barComp"),
+      timeInterp: $("timeInterp"), detailInterp: $("detailInterp"), outInterp: $("outInterp"),
+      timeComp: $("timeComp"), detailComp: $("detailComp"), outComp: $("outComp"),
+    };
+    const state = { interpReady: false, compReady: false, running: 0, interp: null, comp: null };
+
+    const fmt = (ms) => ms >= 1000 ? { n: (ms / 1000).toFixed(ms >= 10000 ? 1 : 2), u: "秒" } : { n: ms >= 100 ? ms.toFixed(0) : ms.toFixed(1), u: "ミリ秒" };
+    function showTime(el, ms) {
+      const t = fmt(ms);
+      el.innerHTML = "";
+      el.append(t.n);
+      const u = document.createElement("span");
+      u.className = "unit";
+      u.textContent = t.u;
+      el.append(u);
+    }
+
+    function updateButton() {
+      const ready = state.interpReady && state.compReady;
+      els.go.disabled = !ready || state.running > 0;
+      els.go.textContent = state.running > 0 ? "動かしています…" : ready ? "くらべる" : "準備中…";
+    }
+
+    // --- インタプリタ（Playground と同じ Worker を，インタプリタだけで使う） ---
+    const interp = new Worker("/playground-worker.js?engine=interpreter");
+    let interpOut = "";
+    let interpTimer = null;
+    interp.onmessage = (event) => {
+      const m = event.data || {};
+      if (m.type === "ready") {
+        state.interpReady = true;
+        els.detailInterp.textContent = "準備ができました";
+        updateButton();
+      } else if (m.type === "boot-error") {
+        els.detailInterp.textContent = `Python を読みこめませんでした：${m.message}`;
+      } else if (m.type === "stream") {
+        interpOut += m.text;
+        els.outInterp.textContent = interpOut;
+      } else if (m.type === "input") {
+        interp.postMessage({ type: "input-result", id: m.id, value: "" });
+      } else if (m.type === "result") {
+        clearInterval(interpTimer);
+        const ms = Number(m.elapsedMs) || 0;
+        showTime(els.timeInterp, ms);
+        els.detailInterp.textContent = m.ok ? "おわりました" : "エラーで止まりました";
+        if (!m.ok) {
+          els.outInterp.textContent = interpOut + (interpOut && !interpOut.endsWith("\n") ? "\n" : "") + (m.error || "");
+          els.outInterp.classList.add("error");
+        }
+        state.interp = { ms, out: interpOut.trim(), ok: m.ok };
+        finishOne();
+      }
+    };
+
+    // --- コンパイラ ---
+    const comp = new Worker("/speed/worker.js");
+    comp.onmessage = (event) => {
+      const m = event.data || {};
+      if (m.type === "ready") {
+        state.compReady = true;
+        els.detailComp.textContent = "準備ができました";
+        updateButton();
+      } else if (m.type === "boot-error") {
+        els.detailComp.textContent = `コンパイラを読みこめませんでした：${m.message}`;
+      } else if (m.type === "result") {
+        const ms = m.compileMs + m.runMs;
+        showTime(els.timeComp, ms);
+        els.detailComp.textContent = `変換 ${fmt(m.compileMs).n} ${fmt(m.compileMs).u} ＋ 実行 ${fmt(m.runMs).n} ${fmt(m.runMs).u}`;
+        els.outComp.textContent = m.output + (m.error ? (m.output && !m.output.endsWith("\n") ? "\n" : "") + m.error : "");
+        els.outComp.classList.toggle("error", !m.ok);
+        state.comp = { ms, out: m.output.trim(), ok: m.ok };
+        finishOne();
+      }
+    };
+
+    function finishOne() {
+      state.running -= 1;
+      updateButton();
+      if (state.running > 0 || !state.interp || !state.comp) return;
+      const { interp: a, comp: b } = state;
+      const max = Math.max(a.ms, b.ms, 0.001);
+      els.result.classList.remove("hidden");
+      els.barInterp.style.width = `${Math.max(1, (a.ms / max) * 100)}%`;
+      els.barComp.style.width = `${Math.max(1, (b.ms / max) * 100)}%`;
+      const ratio = a.ms / Math.max(b.ms, 0.001);
+      els.ratio.innerHTML = "";
+      if (ratio >= 1) {
+        els.ratio.append("コンパイラのほうが ");
+        const strong = document.createElement("b");
+        strong.textContent = ratio >= 10 ? ratio.toFixed(0) : ratio.toFixed(1);
+        els.ratio.append(strong, " 倍 はやい");
+      } else {
+        els.ratio.append(`このプログラムでは，インタプリタのほうが ${(1 / ratio).toFixed(1)} 倍はやい`);
+      }
+      els.same.textContent = a.out === b.out ? "出力は同じです。" : "出力がちがいます（乱数や時刻を使うプログラムでは，ちがって当たり前です）。";
+    }
+
+    function run() {
+      if (els.go.disabled) return;
+      const source = els.code.value;
+      state.interp = null;
+      state.comp = null;
+      state.running = 2;
+      updateButton();
+      els.result.classList.add("hidden");
+      for (const k of ["Interp", "Comp"]) {
+        els[`time${k}`].textContent = "…";
+        els[`out${k}`].textContent = "";
+        els[`out${k}`].classList.remove("error");
+        els[`detail${k}`].textContent = "動かしています…";
+      }
+      interpOut = "";
+      // コンパイラを先に（短く済むので，インタプリタの時間をじゃましない）
+      comp.postMessage({ type: "run", source });
+      const started = performance.now();
+      interpTimer = setInterval(() => showTime(els.timeInterp, performance.now() - started), 100);
+      interp.postMessage({ type: "run", source, files: {}, secrets: {} });
+    }
+
+    async function loadSample(name) {
+      els.code.value = "読みこんでいます…";
+      try {
+        const response = await fetch(`/compiler/bench/${name}.pop`);
+        els.code.value = response.ok ? await response.text() : `// 見本を読みこめませんでした（${response.status}）`;
+      } catch (error) {
+        els.code.value = `// 見本を読みこめませんでした：${error}`;
+      }
+    }
+
+    els.sample.addEventListener("change", () => loadSample(els.sample.value));
+    els.go.addEventListener("click", run);
+    els.code.addEventListener("keydown", (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") run();
+      if (event.key === "Tab" && !event.shiftKey) {
+        event.preventDefault();
+        const { selectionStart: s, selectionEnd: e, value } = els.code;
+        els.code.value = value.slice(0, s) + "    " + value.slice(e);
+        els.code.selectionStart = els.code.selectionEnd = s + 4;
+      }
+    });
+    loadSample(els.sample.value);
+  })();
+  </script>
+</body>
+</html>

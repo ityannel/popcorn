@@ -1,26 +1,10 @@
 //! 生成したモジュールを Wasmtime で動かす。
 
-use std::collections::HashSet;
 use std::io::Write;
 
 use wasmtime::*;
 
-pub static POPRT: &[u8] = include_bytes!(env!("POPRT_WASM"));
-
-/// ランタイムにある標準処理の名前（`b_` を除いたもの）
-pub fn runtime_builtins() -> HashSet<String> {
-    let mut out = HashSet::new();
-    for payload in wasmparser::Parser::new(0).parse_all(POPRT) {
-        if let Ok(wasmparser::Payload::ExportSection(reader)) = payload {
-            for e in reader.into_iter().flatten() {
-                if let Some(name) = e.name.strip_prefix("b_") {
-                    out.insert(name.to_string());
-                }
-            }
-        }
-    }
-    out
-}
+use crate::POPRT;
 
 fn engine() -> Result<Engine> {
     let mut config = Config::new();

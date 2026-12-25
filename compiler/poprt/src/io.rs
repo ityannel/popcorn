@@ -37,6 +37,10 @@ pub fn flush() {
     })
 }
 
+pub fn write_fd(fd: i32, s: &str) {
+    raw_write(fd, s)
+}
+
 pub fn write_err(s: &str) {
     flush();
     raw_write(2, s);

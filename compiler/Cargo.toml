@@ -1,8 +1,17 @@
 [workspace]
 resolver = "2"
-members = ["popc"]
+members = ["popc", "popc-web"]
 # poprt（ランタイム）は wasm32 向けに別にビルドする。popc/build.rs が呼ぶ
 exclude = ["poprt"]
 
 [profile.release]
 debug = false
+strip = true
+
+# ブラウザ用のコンパイラ（popc-web）は小ささを優先する
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -516,6 +516,13 @@ pub extern "C" fn rt_finish(v: Raw, mode: i32) -> i32 {
                 let (e, line, _col) = take_error().unwrap_or((Err { ty: "RuntimeError".into(), msg: String::new() }, 0, 0));
                 if mode == 1 {
                     io::write_out(&format!("--- error\n{}: {}\n", e.ty, e.msg));
+                } else if mode == 2 {
+                    // Playground: エラーは別の出口（3: メッセージ，4: 行）へ渡す
+                    io::flush();
+                    io::write_fd(3, &format!("{}: {}", e.ty, e.msg));
+                    if line > 0 {
+                        io::write_fd(4, &line.to_string());
+                    }
                 } else {
                     io::write_out(&format!("{}: {}\n", e.ty, e.msg));
                     if line > 0 {

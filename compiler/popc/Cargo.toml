@@ -6,9 +6,18 @@ description = "PopCorn compiler: PopCorn -> WebAssembly"
 license = "MIT"
 
 [dependencies]
-libc = "0.2.192"
+libc = { version = "0.2.192", optional = true }
 serde_json = { version = "1", features = ["preserve_order"] }
-ureq = { version = "2", features = ["native-certs"] }
+ureq = { version = "2", features = ["native-certs"], optional = true }
 wasmparser = "0.245"
-wasmtime = { version = "51", default-features = false, features = ["cranelift", "runtime", "std"] }
+wasmtime = { version = "51", default-features = false, features = ["cranelift", "runtime", "std"], optional = true }
 wat = "1.264.0"
+
+[features]
+default = ["native"]
+# CLI（Wasmtime で動かす・ファイルやネットワークを使う）。ブラウザ用のビルドでは外す
+native = ["dep:wasmtime", "dep:ureq", "dep:libc"]
+
+[[bin]]
+name = "popc"
+required-features = ["native"]
