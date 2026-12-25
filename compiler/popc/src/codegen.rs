@@ -72,6 +72,8 @@ const RT_SIGS: &[(&str, &str)] = &[
     ("rt_tap", "(param i64 i32 i64)"),
     ("rt_pos_get", "(param i64 i32) (result i64)"),
     ("rt_rest", "(param i64 i32 i64 i64) (result i64)"),
+    ("rt_expect_error_none", "(param i64 i64) (result i64)"),
+    ("rt_expect_error_check", "(param i64 i64) (result i64)"),
 ];
 
 /// ランタイムの小さな関数（WAT で書いて，生成するモジュールに入れる）
@@ -1754,6 +1756,14 @@ impl Compiler {
             }
             _ => {}
         }
+        if name == "ExpectError" {
+            if block_arg.is_some() {
+                self.raise_value("TypeError", "'ExpectError' does not take a ':' block");
+                return;
+            }
+            self.expect_error(node, args);
+            return;
+        }
         if self.builtins.contains(name) {
             if block_arg.is_some() {
                 self.raise_value("TypeError", &format!("'{name}' does not take a ':' block"));
@@ -1779,6 +1789,92 @@ impl Compiler {
         self.push_str(name);
         self.e("call $rt_raise_name");
         self.chk();
+    }
+
+    /// `value >> ExpectError(式)` / `ExpectError(式, "TypeError")`（式は Try のように計算する）
+    fn expect_error(&mut self, node: &Node, args: Option<&[Node]>) {
+        let (line, col) = (node.line, node.column);
+        let args = match args {
+            Some(a) if a.len() == 1 || a.len() == 2 => a,
+            Some(a) => {
+                // 引数を計算してから，形のエラー
+                for x in a.iter().skip(2) {
+                    self.in_child_with_cur(x);
+                    self.drop_v();
+                }
+                self.raise_value("TypeError", "ExpectError requires an expression in parentheses: '>> ExpectError(…)'");
+                return;
+            }
+            None => {
+                let c = self.cur();
+                self.e(&format!("local.get {c}"));
+                self.e("call $rt_tuple_len");
+                self.e("i32.const 2");
+                self.e("i32.sub");
+                self.e("i32.const 2");
+                self.e("i32.lt_u");
+                self.e("if");
+                self.raise("TypeError", "Pass the expression of ExpectError in parentheses: '>> ExpectError(…)'");
+                self.e("end");
+                self.raise_value("TypeError", "ExpectError requires an expression in parentheses: '>> ExpectError(…)'");
+                return;
+            }
+        };
+        let v = self.local("i64");
+        let w = self.local("i64");
+        self.get_cur();
+        self.e(&format!("local.set {v}"));
+        if args.len() == 2 {
+            self.in_child_with_cur(&args[1]);
+            self.e(&format!("local.tee {w}"));
+            self.e("i64.const 48");
+            self.e("i64.shr_u");
+            self.e("i64.const 0xFFF9");
+            self.e("i64.ne");
+            self.e(&format!("local.get {w}"));
+            self.e(&format!("i64.const {NULL}"));
+            self.e("i64.ne");
+            self.e("i32.and");
+            self.e("if");
+            self.raise("TypeError", "ExpectError error type must be Str (for example \"TypeError\")");
+            self.e("end");
+        } else {
+            self.e(&format!("i64.const {NULL}"));
+            self.e(&format!("local.set {w}"));
+        }
+        let done = self.label();
+        let catch = self.label();
+        self.e(&format!("block {done} (result i64)"));
+        self.e(&format!("block {catch}"));
+        self.e(&format!("local.get {v}"));
+        self.e("call $dup");
+        self.enter(ScopeKind::Child);
+        self.f().catches.push(catch.clone());
+        self.expr(&args[0]);
+        self.f().catches.pop();
+        let t = self.local("i64");
+        self.e(&format!("local.set {t}"));
+        let si = self.fns.last().unwrap().scopes.len() - 1;
+        self.emit_scope_drops(si);
+        self.e(&format!("local.get {t}"));
+        self.e(&format!("local.get {w}"));
+        self.e("call $rt_expect_error_none");
+        self.chk_at(line, col, None, false);
+        self.e(&format!("br {done}"));
+        self.e("end");
+        self.exit();
+        self.e("call $rt_err_dict");
+        self.e(&format!("local.tee {t}"));
+        self.e(&format!("local.get {w}"));
+        self.e("call $rt_expect_error_check");
+        self.chk_at(line, col, None, false);
+        self.e(&format!("local.get {t}"));
+        self.drop_v();
+        self.e("end");
+        self.e(&format!("local.get {v}"));
+        self.drop_v();
+        self.e(&format!("local.get {w}"));
+        self.drop_v();
     }
 
     /// 呼び出しの値（`@`，または `(@, 引数, ...)`）をスタックに残す

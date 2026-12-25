@@ -11,6 +11,7 @@ pub mod err;
 pub mod format;
 pub mod io;
 pub mod ops;
+pub mod stdlib;
 pub mod value;
 
 use err::*;

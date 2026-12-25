@@ -53,7 +53,11 @@ fn runtime_module(engine: &Engine) -> Result<Module> {
         let m = Module::new(engine, POPRT)?;
         if std::fs::create_dir_all(dir).is_ok() {
             if let Ok(bytes) = m.serialize() {
-                let _ = std::fs::write(&path, bytes);
+                // ほかのプロセスが読みかけのファイルを読まないよう，書いてから名前を変える
+                let tmp = dir.join(format!("poprt-{hash:016x}.{}.tmp", std::process::id()));
+                if std::fs::write(&tmp, bytes).is_ok() {
+                    let _ = std::fs::rename(&tmp, &path);
+                }
             }
         }
         return Ok(m);
