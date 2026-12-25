@@ -1,0 +1,2 @@
+["kati", "su", "nana"] >> Map Slice(-1, Length) >> lasts.
+lasts >> Count (@ not in ["a", "i"]) >> others.     // 1

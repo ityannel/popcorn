@@ -1,0 +1,9 @@
+
+            2 >> Check as v:
+                when v == 0:
+                    "zero"
+                when v in [1, 2, 3]:
+                    "small"
+                else:
+                    "other"
+            

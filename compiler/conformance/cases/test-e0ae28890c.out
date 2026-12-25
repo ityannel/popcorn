@@ -1,0 +1,2 @@
+--- error
+SyntaxError: Blocks are written with ':' and indentation, not braces: start function 'F' with ':' at line 1, column 14

@@ -1,0 +1,13 @@
+
+(n) >> pop Sign:
+    Check:
+        when n < 0: "negative"
+        when n == 0: "zero"
+        else: "positive"
+
+[7, 2] >> Map:
+    Check as v:
+        when v > 5: "big"
+        else: "small"
+>> sizes.
+[-2 >> Sign, 0 >> Sign, sizes].

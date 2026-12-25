@@ -1,0 +1,2 @@
+--- error
+SyntaxError: A ':' body runs to the end of its line; start 'else' on a new line at line 2, column 24

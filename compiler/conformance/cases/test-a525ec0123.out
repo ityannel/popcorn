@@ -1,0 +1,2 @@
+--- error
+RuntimeError: FromBase cannot read 'zz' in base 2

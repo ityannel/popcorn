@@ -1,0 +1,2 @@
+[1, 2] >> Reduce(0) as (acc, item):
+    acc + item.

@@ -1,0 +1,8 @@
+
+    pop First:
+        Return when @ == 0.
+        99.
+    0 >> First >> a.
+    5 >> First >> b.
+    [a, b].
+    

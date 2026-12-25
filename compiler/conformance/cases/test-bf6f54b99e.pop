@@ -1,0 +1,8 @@
+
+    [
+        {"name": "Ada", "score": 20},
+        {"name": "Bob", "score": 10},
+        {"name": "Cara", "score": 20}
+    ] >> users.
+    users >> SortDesc as u:
+        u::score.

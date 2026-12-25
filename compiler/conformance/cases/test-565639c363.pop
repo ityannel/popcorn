@@ -1,0 +1,1 @@
+{"name": "A"} >> Expect({"name": "A", "age": 1}).

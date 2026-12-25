@@ -1,0 +1,4 @@
+[3, 5, 8, 13] >> numbers.
+numbers >> Sum >> total.
+
+"合計は {total} です。" >> Display.

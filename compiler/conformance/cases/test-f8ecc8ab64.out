@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Reduce stream requires non-empty list

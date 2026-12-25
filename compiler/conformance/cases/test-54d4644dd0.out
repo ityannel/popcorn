@@ -1,0 +1,2 @@
+--- error
+TypeError: Pass 'Keep' of 'MyFilter' in parentheses: '>> MyFilter(…)'

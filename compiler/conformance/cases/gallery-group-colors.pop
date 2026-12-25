@@ -1,0 +1,6 @@
+[{"color": "red", "name": "apple"}, {"color": "yellow", "name": "banana"}, {"color": "red", "name": "strawberry"}] >> fruits.
+fruits >> Group as fruit:
+    fruit::color.
+>> boxes.
+
+boxes >> Display.

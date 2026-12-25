@@ -1,0 +1,2 @@
+--- error
+TypeError: Group block must return Str

@@ -1,0 +1,1 @@
+"a,b" >> Fork as s (s >> Split(","), s >> Length).

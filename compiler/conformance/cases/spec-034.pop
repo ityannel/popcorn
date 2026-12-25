@@ -1,0 +1,2 @@
+[1, 2, 3, 4] >> Filter (@ % 2 == 0) >> evens.     // 本体が @ % 2 == 0 の Filter: と同じ
+[1, 2] >> Map as x (x * 10) >> tens.               // 本体が x * 10 の Map as x: と同じ

@@ -1,0 +1,2 @@
+--- error
+SyntaxError: A pipeline cannot be followed by '>'; to calculate with its result, wrap the pipeline in ( ), like '([1, 2] >> Max) > 1' at line 1, column 14

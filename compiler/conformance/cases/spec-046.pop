@@ -1,0 +1,5 @@
+{"name": "ada", "score": 1} >> Update as user:
+    user::name >> Uppercase >> user::name.
+    user::score >> Add(10) >> user::score.
+>> updated.
+// updated は {"name": "ADA", "score": 11}

@@ -23,6 +23,11 @@
       "source": "/en/playground",
       "destination": "/en/playground/",
       "permanent": true
+    },
+    {
+      "source": "/speed",
+      "destination": "/speed/",
+      "permanent": true
     }
   ]
 }

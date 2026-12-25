@@ -1,0 +1,5 @@
+[1, 2, 3, 4] >> Reduce(0) as (acc, item):
+    acc + item.
+>> total.
+
+total >> Display.

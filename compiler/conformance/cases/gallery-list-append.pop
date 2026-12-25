@@ -1,0 +1,4 @@
+["朝ごはん", "散歩"] >> plan.
+plan >> Append("PopCornを書く") >> today.
+
+today >> Display.

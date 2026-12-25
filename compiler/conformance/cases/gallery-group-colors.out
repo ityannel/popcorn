@@ -1,0 +1,3 @@
+{"red": [{"color": "red", "name": "apple"}, {"color": "red", "name": "strawberry"}], "yellow": [{"color": "yellow", "name": "banana"}]}
+--- result
+(Dict) {"red": [{"color": "red", "name": "apple"}, {"color": "red", "name": "strawberry"}], "yellow": [{"color": "yellow", "name": "banana"}]}

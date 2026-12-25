@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Chunk size must be at least 1

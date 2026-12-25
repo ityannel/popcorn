@@ -1,0 +1,3 @@
+{"name": "Ada", "score": 15, "active": true}
+--- result
+(Dict) {"name": "Ada", "score": 15, "active": true}

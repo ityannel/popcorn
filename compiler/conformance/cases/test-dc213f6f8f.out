@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Sqrt requires a non-negative Num

@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Asin requires a Num from -1 to 1

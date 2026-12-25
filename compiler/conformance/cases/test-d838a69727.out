@@ -1,0 +1,2 @@
+--- error
+TypeError: Pass the expression of ExpectError in parentheses: '>> ExpectError(…)'

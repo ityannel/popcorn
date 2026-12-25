@@ -1,0 +1,15 @@
+(a, b) >> pop AddTwo:
+    a + b.
+
+pop TestAddTwo:
+    (1, 2) >> AddTwo >> Expect(3).
+    10 >> AddTwo(-3) >> Expect(7).
+
+pop TestEvenNumbers:
+    [1, 2, 3, 4] >> Filter (@ % 2 == 0) >> evens.
+    evens >> Expect([2, 4]).
+    (evens >> Length) == 2 >> Assert("偶数は 2 個のはず").
+
+pop TestDivideByZero:
+    0 >> ExpectError(10 / @, "RuntimeError") >> err.
+    err::message >> Expect("Division by zero").

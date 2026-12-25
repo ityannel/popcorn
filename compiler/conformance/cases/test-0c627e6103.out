@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Min requires a non-empty List

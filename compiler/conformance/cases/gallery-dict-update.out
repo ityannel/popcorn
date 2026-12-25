@@ -1,0 +1,3 @@
+{"name": "PopCorn", "level": 2, "release": "PopCorn 1"}
+--- result
+(Dict) {"name": "PopCorn", "level": 2, "release": "PopCorn 1"}

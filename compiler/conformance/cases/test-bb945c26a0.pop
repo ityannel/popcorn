@@ -1,0 +1,4 @@
+(x, F) >> pop Twice:
+    x >> F >> F.
+
+5 >> Twice(@ * 3).

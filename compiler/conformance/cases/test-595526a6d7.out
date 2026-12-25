@@ -1,0 +1,2 @@
+--- error
+RuntimeError: ParseDate cannot read 'not a date'

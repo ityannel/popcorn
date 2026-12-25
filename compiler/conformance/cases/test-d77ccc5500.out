@@ -1,0 +1,2 @@
+--- error
+TypeError: Pow requires (base, exponent) of two Num values

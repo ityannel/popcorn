@@ -1,0 +1,5 @@
+(xs, init, Step) >> pop Fold:
+    xs >> Reduce(init) as (a, x):
+        (a, x) >> Step.
+
+[1, 2, 3] >> Fold(10, @[0] + @[1]).

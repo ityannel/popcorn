@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Mod divisor must not be 0

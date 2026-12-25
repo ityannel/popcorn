@@ -1,0 +1,6 @@
+
+        {"name": "Ada", "score": 10} >> Update as user:
+            15 >> user::score.
+            user::score * 2 >> user::double.
+            true >> user::active.
+        

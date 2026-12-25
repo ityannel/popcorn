@@ -1,0 +1,4 @@
+"pop pop corn" >> Split(" ") >> words.
+words >> Length >> count.
+
+"言葉は {count} 個あります。" >> Display.

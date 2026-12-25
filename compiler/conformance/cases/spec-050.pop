@@ -1,0 +1,5 @@
+x >> Check:
+    when @ < 0: "negative"
+    when @ == 0: "zero"
+    else: "positive"
+>> sign.

@@ -1,0 +1,3 @@
+(0, []) >> Loop as (i, xs):
+    xs >> Break when i >= 3.
+    (i + 1, xs >> Append(i))

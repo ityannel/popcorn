@@ -1,0 +1,2 @@
+--- error
+TypeError: Any block must return Bool

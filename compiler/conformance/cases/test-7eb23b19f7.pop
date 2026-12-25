@@ -1,0 +1,17 @@
+
+    (0, null) >> Loop as (attempt, last):
+        last >> Break when last != null.
+        null >> Break when attempt >= 5.
+        attempt >> Try:
+            @ >> Check as n:
+                when n < 0:
+                    "boom" >> Throw.
+                else:
+                    "ok".
+        Catch:
+            null.
+        >> response.
+        (attempt + 1, response).
+    >> result.
+    result.
+    

@@ -1,0 +1,2 @@
+--- error
+IndexError: ReplaceAll has no group $2 in the pattern

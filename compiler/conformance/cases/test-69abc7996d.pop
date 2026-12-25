@@ -1,0 +1,20 @@
+
+(a, b) >> pop AddTwo:
+    a + b.
+
+"setup" >> Display.
+
+pop TestPasses:
+    (1, 2) >> AddTwo >> Expect(3).
+
+pop TestFails:
+    1 >> AddTwo(1) >> Expect(3).
+
+pop TestBreaks:
+    missing >> Display.
+
+pop Helper:
+    1 >> Expect(2).
+
+(x) >> pop TestWithArgument:
+    x.

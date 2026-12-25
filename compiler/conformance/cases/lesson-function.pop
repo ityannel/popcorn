@@ -1,0 +1,5 @@
+(left, right) >> pop AddTwo:
+    left + right.
+
+10 >> AddTwo(20) >> total.
+total >> Display.

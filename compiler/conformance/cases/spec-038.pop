@@ -1,0 +1,6 @@
+["kati", "tuka", "mimi", "su"] >> words.
+words >> Map Slice(-1, Length) >> lasts.       // 最後の 1 文字: ["i", "a", "i", "u"]
+lasts >> Count (@ == "i") >> verbs.            // 2
+words >> Count as w:
+    (w >> Length) > 2
+>> long_words.                                 // 3

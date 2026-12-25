@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Log base must be positive and not 1

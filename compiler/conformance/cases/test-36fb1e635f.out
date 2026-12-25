@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Log requires a positive Num

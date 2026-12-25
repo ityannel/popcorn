@@ -23,6 +23,9 @@ const SOURCE_FILES = [
 ];
 // 英語版の Playground は playground-worker.js?lang=en で呼ぶ。
 const LANG = new URL(self.location.href).searchParams.get("lang") === "en" ? "en" : "ja";
+// 実行ボタンは，ふだんコンパイラ（popc.wasm）で動かす。?engine=interpreter ならインタプリタだけを使う
+const ENGINE = new URL(self.location.href).searchParams.get("engine") === "interpreter" ? "interpreter" : "compiler";
+let compilerPromise = null;
 
 let pyodide = null;
 let readyPromise = null;
@@ -131,6 +134,8 @@ json.dumps({
 }, ensure_ascii=False)
 `));
     self.postMessage({ type: "ready", ...metadata });
+    // コンパイラも先に読んでおく
+    if (ENGINE === "compiler") loadCompiler();
     return pyodide;
   })().catch((error) => {
     readyPromise = null;
@@ -143,9 +148,88 @@ json.dumps({
   return readyPromise;
 }
 
+function loadCompiler() {
+  if (!compilerPromise) {
+    compilerPromise = (async () => {
+      importScripts(new URL("popcorn-compiled.js", self.location.href).href);
+      return self.PopcornCompiled.load(new URL("popc.wasm", self.location.href).href);
+    })().catch((error) => {
+      console.warn("popc.wasm could not be loaded; using the interpreter", error);
+      return null;
+    });
+  }
+  return compilerPromise;
+}
+
+function astJson(runtime, source) {
+  runtime.globals.set("__popcorn_source", source);
+  return JSON.parse(runtime.runPython(`
+from popcorn_lang.cli import get_ast_json
+get_ast_json(__popcorn_source)
+`));
+}
+
+// コンパイラで動かす。インタプリタに任せるときは false を返す
+async function runCompiled(runtime, source, path, files, secrets) {
+  const engine = await loadCompiler();
+  if (!engine) return false;
+  const runFiles = files ?? {};
+  // JSPI のないブラウザは Input を待てないので，インタプリタで動かす
+  if (!engine.hasJspi && [source, ...Object.values(runFiles)].some((text) => /\bInput\b/.test(String(text)))) return false;
+  const started = performance.now();
+  const compiled = engine.compile(source, path ?? "main.pop", runFiles);
+  if (!compiled.ok) {
+    // コンパイラがまだ扱えないもの（popc: …）はインタプリタへ
+    if (compiled.error.startsWith("popc:")) return false;
+    self.postMessage({
+      type: "result",
+      ok: false,
+      error: maskSecrets(compiled.error),
+      ast: astJson(runtime, source),
+      elapsedMs: Math.round((performance.now() - started) * 100) / 100,
+      engine: "compiler",
+    });
+    return true;
+  }
+  // 出力はためておき，待つ処理の前と終わりに見せる（深すぎる再帰で止まったとき，インタプリタでやり直せるように）
+  let pending = [];
+  let shown = false;
+  const flush = () => {
+    for (const [channel, text] of pending) self.postMessage({ type: "stream", channel, text: maskSecrets(text) });
+    pending = [];
+  };
+  const outcome = await engine.run(compiled.wasm, {
+    write: (fd, text) => pending.push([fd === 2 ? "stderr" : "stdout", text]),
+    beforeWait: () => { shown = true; flush(); },
+    env: (name) => (typeof secrets?.[name] === "string" ? secrets[name] : null),
+    args: () => [],
+    lang: LANG,
+    input: (prompt) => self.waitForTerminalInput(prompt),
+    files: runFiles,
+  });
+  if (outcome.stackOverflow && !shown) return false;
+  flush();
+  const payload = {
+    type: "result",
+    ok: outcome.code === 0,
+    ast: astJson(runtime, source),
+    elapsedMs: Math.round((performance.now() - started) * 100) / 100,
+    engine: "compiler",
+  };
+  if (!payload.ok) {
+    // 行がわかれば「… at line N」をつける（診断の行へ移動できる。表示では消える）
+    const where = outcome.line && !/\bline\s+\d+/.test(outcome.error) ? ` at line ${outcome.line}` : "";
+    payload.error = maskSecrets((outcome.error || "RuntimeError: the program stopped") + where);
+  }
+  self.postMessage(payload);
+  return true;
+}
+
 async function runProgram(source, lessonId = null, path = null, files = null, secrets = {}) {
   const runtime = await boot();
   setSecrets(secrets);
+  // レッスンは答えの値を調べるので，インタプリタで動かす
+  if (ENGINE === "compiler" && !lessonId && await runCompiled(runtime, source, path, files, secrets)) return;
   runtime.setStdout({
     batched: (text) => self.postMessage({ type: "stream", channel: "stdout", text: maskSecrets(text) }),
   });

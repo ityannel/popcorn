@@ -1,0 +1,5 @@
+
+    (items) >> pop Head:
+        items[0].
+    [10, 20] >> Head.
+    

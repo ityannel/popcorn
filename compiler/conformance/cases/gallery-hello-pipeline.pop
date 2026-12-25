@@ -1,0 +1,2 @@
+42 >> answer.
+"答えは {answer} です。" >> Display.

@@ -1,0 +1,2 @@
+--- error
+TypeError: Filter block must return Bool

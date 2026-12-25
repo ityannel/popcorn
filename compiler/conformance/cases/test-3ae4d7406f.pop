@@ -1,0 +1,6 @@
+x >> Check:
+    when @ < 0:
+        "n"
+    else:
+        "p"
+>> s.

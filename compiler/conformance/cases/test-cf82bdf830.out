@@ -1,0 +1,2 @@
+--- error
+TypeError: when condition must return Bool

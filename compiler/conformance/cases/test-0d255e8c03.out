@@ -1,0 +1,4 @@
+[>?> line 2 after Range] (List) [1, 2, 3, 4]
+[>?> line 2 after Filter] (List) [2, 4]
+--- result
+(List) [20, 40]

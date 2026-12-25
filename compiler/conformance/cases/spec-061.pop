@@ -1,0 +1,6 @@
+(first, [rest]) >> pop Total:
+    first + (rest >> Sum)
+
+1 >> Total >> a.                     // 1
+1 >> Total(2, 3) >> b.               // 6
+(1, 2, 3, 4) >> Total >> c.          // 10

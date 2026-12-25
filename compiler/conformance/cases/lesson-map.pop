@@ -1,0 +1,5 @@
+[1, 2, 3] >> Map as number:
+    number * 2.
+>> doubled.
+
+doubled >> Display.

@@ -1,0 +1,12 @@
+(x, Body, Fallback) >> pop Attempt:
+    x >> Try:
+        Body.
+    Catch as err:
+        err >> Fallback.
+
+"12" >> Attempt:
+    Body:
+        @ >> Num
+    Fallback as e:
+        "読めません（{e::type}）"
+>> n.                                // 12

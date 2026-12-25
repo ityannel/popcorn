@@ -1,0 +1,3 @@
+// 小数を digits 桁に丸める（省くと整数）
+(x, 0 >> digits) >> pop RoundTo:
+    x >> Round(digits)

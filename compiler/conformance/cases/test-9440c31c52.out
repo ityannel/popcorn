@@ -1,0 +1,2 @@
+--- error
+SyntaxError: Cannot call 'Try' without '>>' at line 1, column 1

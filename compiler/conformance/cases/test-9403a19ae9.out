@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Function 'AddTwo' expects 2 values, got 1

@@ -1,0 +1,7 @@
+
+            10 >> base.
+            (x) >> pop AddBase:
+                x + base.
+            999 >> base.
+            5 >> AddBase.
+            

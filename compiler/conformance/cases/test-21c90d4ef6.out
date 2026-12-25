@@ -1,0 +1,2 @@
+--- error
+TypeError: CodePoint requires a one-character Str

@@ -1,0 +1,2 @@
+--- error
+SyntaxError: Comparison operator '<' is non-associative at line 1, column 7

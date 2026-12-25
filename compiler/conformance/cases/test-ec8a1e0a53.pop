@@ -1,0 +1,5 @@
+
+            (0, 0) >> Loop as (count, total):
+                total >> Break when count >= 5.
+                (count + 1, total + count)
+            

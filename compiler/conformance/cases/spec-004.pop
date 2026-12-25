@@ -1,0 +1,14 @@
+Digit          = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" .
+NumLiteral     = Digit { Digit } [ "." Digit { Digit } ] .
+BoolLiteral    = "true" | "false" .
+NullLiteral    = "null" .
+ListLiteral    = "[" [ Pipeline { "," Pipeline } [ "," ] ] "]" .
+DictLiteral    = "{" [ StrLiteral ":" Pipeline
+                 { "," StrLiteral ":" Pipeline } [ "," ] ] "}" .
+ValueList      = "(" Pipeline "," Pipeline
+                 { "," Pipeline } [ "," ] ")" .
+StrLiteral     = InterpString | PlainString | RawString .
+InterpString   = '"' { Char | Escape | "{{" | "}}" | "{" Expression [ ":" Digit { Digit } ] "}" } '"' .
+                 (* ":" のあとの整数は小数の桁数。Expression >> Fixed(桁数) と同じ *)
+PlainString    = "'" { Char | Escape } "'" .
+RawString      = "`" { Char } "`" .      (* 同じ行の中で閉じる。` そのものは入れられない *)

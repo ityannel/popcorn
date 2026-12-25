@@ -1,0 +1,2 @@
+--- error
+SyntaxError: Fork(...) cannot have labels; write labeled branches as a block 'Fork:' at line 1, column 13

@@ -1,0 +1,13 @@
+[package]
+name = "popc-web"
+version = "0.1.0"
+edition = "2021"
+description = "PopCorn compiler for the browser (popc as WebAssembly)"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+popc = { path = "../popc", default-features = false }
+serde_json = { version = "1", features = ["preserve_order"] }

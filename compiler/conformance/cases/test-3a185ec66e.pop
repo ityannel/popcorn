@@ -1,0 +1,1 @@
+1 >> ExpectError(@ >> Expect(2), "AssertionError") >> Get("type").

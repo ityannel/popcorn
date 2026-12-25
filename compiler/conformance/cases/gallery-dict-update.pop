@@ -1,0 +1,7 @@
+{"name": "PopCorn", "level": 1} >> profile.
+profile >> Update as user:
+    user::level + 1 >> user::level.
+    "PopCorn 1" >> user::release.
+>> next_profile.
+
+next_profile >> Display.

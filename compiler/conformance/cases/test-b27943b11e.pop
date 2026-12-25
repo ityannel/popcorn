@@ -1,0 +1,5 @@
+
+            [1, 2, 3] >> Fork as xs:
+                total: xs >> Sum.
+                max: xs >> Max
+            

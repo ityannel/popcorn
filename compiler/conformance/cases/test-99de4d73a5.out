@@ -1,0 +1,2 @@
+--- error
+TypeError: Cannot cast 'null' (Null) to Num

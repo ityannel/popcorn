@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Base64Decode cannot read the text as Base64 of UTF-8

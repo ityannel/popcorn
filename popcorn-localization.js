@@ -147,6 +147,7 @@
     if (match) return `比較演算子「${match[1]}」は連続して並べられません。and でつないでください。`;
     match = message.match(/^Recursion is too deep \(more than (\d+) nested function calls\)/);
     if (match) return `関数の呼び出しが深すぎます（${match[1]} 段を超えました）。自分を呼ぶのを止める場合（Return や Check の分岐）があるか確かめてください`;
+    if (/^Recursion is too deep for the browser\b/.test(message)) return "関数の呼び出しが，ブラウザで動かせる深さを超えました。自分を呼ぶのを止める場合（Return や Check の分岐）があるか確かめてください";
     match = message.match(/^Missing '\.' at the end of the statement$/);
     if (match) return "文の終わりに「.」がありません";
     match = message.match(/^A pipeline cannot be followed by '([^']+)'; .*like '(.+)'$/);

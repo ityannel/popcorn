@@ -1,0 +1,8 @@
+// lib/text.pop
+"*" >> mark.
+
+(text) >> pop Shout:
+    text >> Uppercase >> Decorate
+
+(text) >> pop Decorate:
+    "{mark} {text} {mark}"

@@ -1,0 +1,2 @@
+--- error
+TypeError: Range requires (start, end) of two whole Num values

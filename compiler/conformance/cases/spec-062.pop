@@ -1,0 +1,10 @@
+(xs, Body) >> pop Each:
+    xs >> Map Body
+
+(xs) >> pop FindNegative:
+    xs >> Each as v:
+        v >> Return when v < 0.      // FindNegative を抜ける
+        v
+    null
+
+[1, -5, 3] >> FindNegative >> found.  // -5

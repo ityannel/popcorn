@@ -1,0 +1,6 @@
+
+            "abc" >> Try:
+                @ >> Num.
+            Catch as err:
+                [err::type, err::message].
+            

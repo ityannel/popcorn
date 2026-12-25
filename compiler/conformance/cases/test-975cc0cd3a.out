@@ -1,0 +1,2 @@
+--- error
+SyntaxError: Expected property name after ::, got '0' at line 1, column 9

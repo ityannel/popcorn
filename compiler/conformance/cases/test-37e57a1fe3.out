@@ -1,0 +1,2 @@
+--- error
+SyntaxError: The first parameter (the value that flows in) cannot be a process parameter at line 1, column 2

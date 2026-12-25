@@ -1,0 +1,2 @@
+--- error
+IndexError: First requires a non-empty List or Str

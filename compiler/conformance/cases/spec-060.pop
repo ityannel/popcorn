@@ -1,0 +1,8 @@
+(x, 0 >> digits) >> pop RoundTo:
+    x >> Round(digits)
+
+3.14159 >> RoundTo >> a.             // 3
+3.14159 >> RoundTo(2) >> b.          // 3.14
+
+(xs, (xs >> Length) >> n) >> pop Firsts:   // 前の引数を使える
+    xs >> Take(n)

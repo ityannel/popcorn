@@ -1,0 +1,8 @@
+
+            (xs) >> pop FindNeg:
+                xs >> Map as x:
+                    x >> Return when x < 0.
+                    x.
+                0.
+            [1, 2, -5, 4] >> FindNeg.
+            

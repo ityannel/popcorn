@@ -1,0 +1,2 @@
+--- result
+(Dict) {"red": [{"team": "red", "name": "A"}, {"team": "red", "name": "C"}], "blue": [{"team": "blue", "name": "B"}]}

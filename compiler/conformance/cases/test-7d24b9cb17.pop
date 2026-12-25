@@ -1,0 +1,1 @@
+({"user": {"tags": ["x", "y"], "name": "Ada"}}, ["user", "tags", 1]) >> GetPath.

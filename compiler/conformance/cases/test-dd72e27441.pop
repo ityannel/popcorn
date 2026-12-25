@@ -1,0 +1,2 @@
+[4, 8] >> Fork(Min, Max) >> (low, high).
+high - low.

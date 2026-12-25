@@ -1,0 +1,2 @@
+--- error
+IndexError: Invalid Slice range (-1, 1): start comes after end

@@ -1,0 +1,2 @@
+[3, 8, 4] >> Fork(Sum, Average, Max - Min) >> (total, avg, spread).
+"a,b" >> Fork as s (s >> Split(","), s >> Length) >> parts.   // [["a", "b"], 3]

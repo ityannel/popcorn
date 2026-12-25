@@ -1,0 +1,7 @@
+// 再帰の関数呼び出しと数の計算。
+(n) >> pop Fib:
+    n >> Check:
+        when @ < 2: n
+        else: (n - 1 >> Fib) + (n - 2 >> Fib)
+
+24 >> Fib >> Display.
