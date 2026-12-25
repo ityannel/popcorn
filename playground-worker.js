@@ -18,7 +18,6 @@ const SOURCE_FILES = [
   "playground_cli.py",
   "migrate.py",
   "modules.py",
-  "testing.py",
   "i18n.py",
 ];
 // 英語版の Playground は playground-worker.js?lang=en で呼ぶ。
@@ -164,7 +163,6 @@ import time
 from popcorn_lang.cli import evaluate, format_error, get_ast_json
 from popcorn_lang.evaluator import Evaluator
 from popcorn_lang.lessons import validate_lesson
-from popcorn_lang.testing import run_tests_after_program
 from popcorn_lang import pop_builtins as __pop_builtins
 
 # 秘密の値は，このプログラムの Env だけが読む（環境変数の代わり）
@@ -183,15 +181,6 @@ try:
         "result": __result,
         "ast": json.loads(get_ast_json(__popcorn_source)),
     }
-    # *_test.pop なら、実行のあとで Test で始まる関数をテストとして呼ぶ（popcorn test と同じ）
-    __tests = None if __popcorn_lesson_id else await run_tests_after_program(
-        __evaluator, __popcorn_source, __popcorn_path
-    )
-    if __tests is not None:
-        __payload["tests"] = __tests
-        if __tests["error"]:
-            __payload["ok"] = False
-            __payload["error"] = __tests["error"]
     if __popcorn_lesson_id:
         __payload["lesson"] = validate_lesson(
             __popcorn_lesson_id, __popcorn_source, __result

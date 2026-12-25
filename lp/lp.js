@@ -1905,38 +1905,6 @@
   });
   renderFork();
 
-  const tests = DATA.tests;
-  function colorTest(text) {
-    return esc(text).split("\n").map((line) => {
-      if (/✓/.test(line)) return `<span class="ok">${line}</span>`;
-      if (/✗|期待した値と/.test(line)) return `<span class="ng">${line}</span>`;
-      if (/^結果/.test(line)) return `<span class="${/失敗/.test(line) ? "ng" : "ok"}">${line}</span>`;
-      if (/ヒント/.test(line)) return `<span class="warn">${line}</span>`;
-      return line;
-    }).join("\n");
-  }
-  let testRun = 0;
-  async function renderTest(animate) {
-    const run = ++testRun;
-    const bug = $("#testBug").checked;
-    const code = bug ? tests.bad : tests.good;
-    $("#testCode").innerHTML = code.split("\n").map((line, i) => (i === 1 && bug
-      ? `<span class="errmark">${highlight(line)}</span>`
-      : highlight(line))).join("\n");
-    const out = $("#testOut");
-    const prompt = `<span class="dim">$ popcorn test ${tests.file}</span>\n`;
-    const body = colorTest(bug ? tests.badOutput : tests.goodOutput).split("\n");
-    if (!animate || reduced) { out.innerHTML = prompt + body.join("\n"); return; }
-    out.innerHTML = prompt;
-    for (const line of body) {
-      await wait(110);
-      if (run !== testRun) return;
-      out.innerHTML += `${line}\n`;
-    }
-  }
-  $("#testBug").addEventListener("change", () => renderTest(true));
-  renderTest(false);
-
   const errors = DATA.errors;
   $("#errorChips").innerHTML = [`<button class="chip" type="button" data-err="" aria-pressed="true">${L("正しいコード", "Correct code")}</button>`]
     .concat(errors.cases.map((c) => `<button class="chip" type="button" data-err="${c.id}" aria-pressed="false">${esc(c.label)}</button>`)).join("");
@@ -2024,7 +1992,7 @@
     editor.scrollTop = 0;
     syncEditor();
     $$("#tryExamples .ex-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ex === id)));
-    $("#tryName").textContent = ex.file || `${id}.pop`;
+    $("#tryName").textContent = `${id}.pop`;
   }
   $("#tryExamples").addEventListener("click", (event) => {
     const b = event.target.closest("[data-ex]");
@@ -2129,7 +2097,7 @@
     $("#tryStop").hidden = false;
     setStatus("running", L("実行中…", "Running…"));
     toast(L("PopCorn を実行中…", "Running PopCorn…"), "run", 0);
-    worker.postMessage({ type: "run", source, path: $("#tryName").textContent });
+    worker.postMessage({ type: "run", source });
   }
 
   function runTry() {
@@ -2232,7 +2200,7 @@
     }
   });
 
-  const PIT_WORDS = [">>", "Map", "Filter", "Sum", "Sort", "Fork", "Check", "pop", "@", ">?>", ">!>", "Test", "Loop", "when", "Display", ".", "Reduce", "Expect"];
+  const PIT_WORDS = [">>", "Map", "Filter", "Sum", "Sort", "Fork", "Check", "pop", "@", ">?>", ">!>", "Loop", "when", "Display", ".", "Reduce", "Expect"];
   const PIT_COLORS = ["#ffd23f", "#ff4f8b", "#2ed3a0", "#ffffff", "#9ec2ff", "#ffb35c"];
   const pitItems = [
     ...PIT_WORDS.map((text, i) => ({ kind: "tag", text, color: PIT_COLORS[i % PIT_COLORS.length] })),

@@ -98,13 +98,6 @@ window.POPCORN_LP = {
     "check": "\"{total} / {avg} / {spread}\" >> Display.",
     "output": "15 / 5 / 5"
   },
-  "tests": {
-    "file": "calc_test.pop",
-    "good": "(a, b) >> pop AddTwo:\n    a + b.\n\npop TestAddTwo:\n    (1, 2) >> AddTwo >> Expect(3).\n    10 >> AddTwo(-3) >> Expect(7).",
-    "bad": "(a, b) >> pop AddTwo:\n    a - b.\n\npop TestAddTwo:\n    (1, 2) >> AddTwo >> Expect(3).\n    10 >> AddTwo(-3) >> Expect(7).",
-    "goodOutput": "calc_test.pop\n  ✓ TestAddTwo\n\n結果: 1 件中 1 件成功。すべて成功しました 🎉",
-    "badOutput": "calc_test.pop\n  ✗ TestAddTwo（5 行目）\n      期待した値と、実際の値がちがいます。\n        期待した値: 3\n        実際の値:   -1\n\n結果: 1 件中 0 件成功、1 件失敗。直すところがあります"
-  },
   "errors": {
     "base": "[72, 85, 90] >> scores.\nscores >> Average >> Round(1) >> avg.\n\"平均は {avg} 点です。\" >> Display.",
     "output": "平均は 82.3 点です。",
@@ -356,14 +349,6 @@ window.POPCORN_LP = {
       "emoji": "🛒",
       "interactive": false,
       "code": "[120, 250, 80, 300] >> Reduce(0) as (acc, price):\n    acc + price.\n>> total.\n\n\"お買い物の合計は {total} 円です。\" >> Display."
-    },
-    {
-      "id": "write-tests",
-      "file": "discount_test.pop",
-      "label": "テストを書く",
-      "emoji": "✅",
-      "interactive": false,
-      "code": "(price, rate) >> pop Discount:\n    price * (100 - rate) / 100 >> Round.\n\npop TestDiscount:\n    1000 >> Discount(20) >> Expect(800).\n    999 >> Discount(10) >> Expect(899).\n\npop TestNoDiscount:\n    500 >> Discount(0) >> Expect(500).\n\npop TestPriceIsNumber:\n    \"千円\" >> ExpectError(@ >> Discount(10), \"TypeError\")."
     }
   ],
   "lessons": [

@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from .evaluator import Evaluator, EvaluatorError, PopCornError
+from .i18n import t
 from .lexer import Lexer, LexerError
 from .migrate import MigrationError, migrate_braces
 from .modules import VirtualModuleLoader
@@ -138,7 +139,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="popcorn",
         description="Run a PopCorn source file or start the interactive REPL.",
-        epilog="Run tests with: popcorn test [files or folders]",
     )
     parser.add_argument("file", nargs="?", type=Path, help="a .pop or .popcorn file")
     parser.add_argument("args", nargs="*", help="arguments for the program (read them with Args)")
@@ -154,33 +154,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def build_test_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="popcorn test",
-        description=(
-            "Run the tests in PopCorn files. A test is a function whose name starts with "
-            "'Test' (pop TestAdd: ...). Folders are searched for files ending in _test.pop."
-        ),
+def removed_test_command() -> str:
+    return t(
+        "`popcorn test` はなくなりました。確かめたいことを `(1, 2) >> Add >> Expect(3).` のように"
+        "ファイルに直に書いて、`popcorn ファイル名` で実行します。",
+        "`popcorn test` has been removed. Write checks such as `(1, 2) >> Add >> Expect(3).` "
+        "directly in the file and run it with `popcorn FILE`.",
     )
-    parser.add_argument(
-        "paths", nargs="*", type=Path,
-        help="test files or folders (default: the current folder)",
-    )
-    return parser
-
-
-def run_tests_command(argv: list[str]) -> int:
-    from .testing import run_test_paths
-
-    args = build_test_parser().parse_args(argv)
-    return asyncio.run(run_test_paths(args.paths))
 
 
 def main(argv: list[str] | None = None) -> int:
     raw_args = sys.argv[1:] if argv is None else list(argv)
-    # `popcorn test …` はテストを実行する。test という名前のファイルがあるときは、そのファイルを実行する
+    # なくなった `popcorn test …` には、代わりの書き方を案内する（test という名前のファイルがあれば実行する）
     if raw_args and raw_args[0] == "test" and not Path("test").is_file():
-        return run_tests_command(raw_args[1:])
+        print(removed_test_command())
+        return 2
     args = build_parser().parse_args(raw_args)
     if args.file is None:
         return asyncio.run(repl())

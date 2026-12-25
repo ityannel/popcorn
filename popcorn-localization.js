@@ -20,7 +20,7 @@
     ["NetworkError", "通信エラー"],
     ["SystemError", "システムエラー"],
     ["UserError", "プログラムからのエラー"],
-    ["AssertionError", "テスト失敗"],
+    ["AssertionError", "確認の失敗"],
     ["PlaygroundError", "Playgroundエラー"],
   ]);
 

@@ -933,7 +933,7 @@ doubled >> Display.`;
         elements.runState.textContent = L("完了", "Done");
         setRunFeedback(
           "success",
-          message.tests ? L(`テスト ${message.tests.total} 件すべて成功`, `All ${message.tests.total} tests passed`) : L("できました", "Done"),
+          L("できました", "Done"),
           1800,
         );
         if (message.lesson) handleLessonResult(message.lesson);
@@ -948,7 +948,7 @@ doubled >> Display.`;
         appendOutput(localizeError(message.error), true);
         elements.runState.textContent = L("エラー", "Error");
         setRunFeedback("error", L("確認が必要です", "Check the error"), 2600);
-        if (!message.tests) selectResultTab("diagnostics");
+        selectResultTab("diagnostics");
         if (activeLessonId && currentSidePanel === "lesson") {
           recordLearning("failure", activeLessonId, localizeError(message.error));
           askRobot("runtime_error", {
@@ -1242,7 +1242,6 @@ doubled >> Display.`;
     const file = "main.pop";
     const rows = [
       [`popcorn ${file} a b`, L(`${file} を実行する（Args は ["a", "b"]）`, `run ${file} (Args is ["a", "b"])`)],
-      [L("popcorn test [フォルダー]", "popcorn test [folder]"), L("_test.pop のファイルの、名前が Test で始まる関数をテストとして実行する", "run functions named Test… in _test.pop files as tests")],
       [`popcorn --ast ${file}`, L("構文木を JSON で表示する", "print the syntax tree as JSON")],
       [`popcorn --migrate ${file}`, L("古い { } ブロックを : と字下げに書きかえる", "rewrite old { } blocks to : and indentation")],
       ["popcorn --version", L("版を表示する", "print the version")],
@@ -3388,7 +3387,7 @@ doubled >> Display.`;
     const used = new Set();
     examples.forEach((item) => {
       const name = sampleFileName(item.title);
-      let path = joinPath(SAMPLES_DIR, item.file || `${name}.pop`);
+      let path = joinPath(SAMPLES_DIR, `${name}.pop`);
       for (let n = 2; used.has(path); n += 1) path = joinPath(SAMPLES_DIR, `${name}-${n}.pop`);
       used.add(path);
       item.samplePath = path;
@@ -3402,19 +3401,6 @@ doubled >> Display.`;
     try { hashes = JSON.parse(localStorage.getItem(SAMPLES_HASH_KEY) || "{}") || {}; } catch {}
     try { legacy = JSON.parse(localStorage.getItem(SAMPLES_SEEDED_KEY) || "[]") || []; } catch {}
     let changed = false;
-    // ファイル名の決まったサンプルは、前の名前（題名.pop）で置いたものを、書きかえていなければ改名する
-    examples.filter((item) => item.file).forEach((item) => {
-      const path = item.samplePath;
-      const old = joinPath(SAMPLES_DIR, `${sampleFileName(item.title)}.pop`);
-      if (files[old] === undefined || files[path] !== undefined || hashText(files[old]) !== hashes[old]) return;
-      files[path] = files[old];
-      hashes[path] = hashes[old];
-      delete files[old];
-      openTabs = openTabs.map((tab) => (tab === old ? path : tab));
-      if (activeFile === old) activeFile = path;
-      if (selected === old) selected = path;
-      changed = true;
-    });
     examples.forEach((item) => {
       const path = item.samplePath;
       const want = hashText(item.code);

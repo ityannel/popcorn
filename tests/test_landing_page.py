@@ -26,14 +26,6 @@ def run(tmp_path, capsys, source, name="lp.pop"):
     return code, capsys.readouterr().out.rstrip("\n")
 
 
-def run_tests(tmp_path, capsys, source, name):
-    script = tmp_path / name
-    script.write_text(source + "\n", encoding="utf-8")
-    code = main(["test", str(script)])
-    out = capsys.readouterr().out.rstrip("\n")
-    return code, out.replace(str(script), name)
-
-
 def test_hero_pipeline_and_each_step(tmp_path, capsys):
     hero = DATA["hero"]
     assert run(tmp_path, capsys, hero["code"] + "\n" + hero["check"])[1] == hero["output"]
@@ -98,12 +90,6 @@ def test_fork(tmp_path, capsys):
     assert run(tmp_path, capsys, data["code"] + "\n" + data["check"]) == (0, data["output"])
 
 
-def test_test_runner_output(tmp_path, capsys):
-    data = DATA["tests"]
-    assert run_tests(tmp_path, capsys, data["good"], data["file"]) == (0, data["goodOutput"])
-    assert run_tests(tmp_path, capsys, data["bad"], data["file"]) == (1, data["badOutput"])
-
-
 def test_error_examples(tmp_path, capsys):
     data = DATA["errors"]
     assert run(tmp_path, capsys, data["base"]) == (0, data["output"])
@@ -136,7 +122,6 @@ def test_examples_are_the_playground_gallery():
     for example in DATA["examples"]:
         assert example["code"] == gallery[example["id"]]["code"]
         assert example["interactive"] == bool(gallery[example["id"]]["interactive"])
-        assert example.get("file") == gallery[example["id"]].get("file")
 
 
 def test_lessons_are_the_playground_lessons():

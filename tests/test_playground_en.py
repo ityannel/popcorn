@@ -12,8 +12,8 @@ import pytest
 
 from popcorn_lang import i18n
 from popcorn_lang.cli import evaluate
+from popcorn_lang.playground_cli import run_command
 from popcorn_lang.evaluator import PopCornError
-from popcorn_lang.testing import run_test_source, format_file_result, format_summary
 from tools.build_en_playground import OUTPUT, SOURCE, build
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,10 +63,7 @@ def test_expect_failure_stays_japanese_by_default():
     assert "期待した値と、実際の値がちがいます。" in caught.value.message
 
 
-def test_test_report_is_english(english):
-    source = "pop TestOk:\n    1 >> Expect(1).\n\npop TestNg:\n    1 >> Expect(2).\n"
-    result = asyncio.run(run_test_source(source, "math_test.pop"))
-    report = format_file_result(result) + "\n" + format_summary([result])
-    assert "✗ TestNg (line 5)" in report
-    assert "Result: 1 of 2 passed, 1 failed. Some things need fixing" in report
-    assert not JAPANESE.search(report)
+def test_removed_test_command_is_explained_in_english(english, capsys):
+    assert asyncio.run(run_command(["test"], {})) == {"code": 2}
+    out = capsys.readouterr().out
+    assert "has been removed" in out and not JAPANESE.search(out)

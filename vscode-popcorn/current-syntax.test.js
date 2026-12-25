@@ -100,7 +100,7 @@ assert.ok(!kindsOf("1 >> SomethingImported >> Display.").includes("unknown-proce
 assert.ok(!kindsOf("[1] >> Fliter (@) >> Display. // popcorn-ignore: unknown-process").includes("unknown-process"));
 assert.ok(!kindsOf('"lib/text.pop" >> Use(Shout).\n"hi" >> Shout >> Display.').includes("unknown-process"), "Use(…) で読み込んだ名前");
 assert.ok(!kindsOf('"lib/text.pop" >> Use.\n"hi" >> Shout >> Display.').includes("unknown-process"), "Use. はすべて読み込むので判断しない");
-assert.ok(!kindsOf("3 >> Expect(3).\ntrue >> Assert.").includes("unknown-process"), "テスト用の標準関数");
+assert.ok(!kindsOf("3 >> Expect(3).\ntrue >> Assert.").includes("unknown-process"), "結果を確かめる標準関数");
 
 const plain = analyzeDocument("'Hello {name}' >> t.\nt >> Display.");
 assert.deepStrictEqual(plain.map(d => d.kind), ["plain-string-interpolation"]);
@@ -158,12 +158,12 @@ assert.strictEqual(formatDocument('1 >> Check:\n    when @ > 0: "a"\n    else: "
 
 console.log("Current syntax tests passed.");
 
-// ---- ファイルの読み込み（Use）とテスト関数 ----
+// ---- ファイルの読み込み（Use）と結果の確認 ----
 assert.deepStrictEqual(analyzeDocument('"lib/math.pop" >> Use.\n3 >> Sums >> Display.'), [], "読み込んだ関数は書き間違いにしない");
 assert.ok(!kindsOf('"lib/math.pop" >> Use(Sums).\n3 >> Sums >> Display.').includes("unknown-process"));
 assert.ok(kindsOf('"lib/math.pop" >> Use(Cube).\n3 >> Sums >> Display.').includes("unknown-process"));
 assert.deepStrictEqual(
-    analyzeDocument("pop TestAdd:\n    (1, 2) >> Add >> Expect(3).\n    true >> Assert.\n    0 >> ExpectError(1 / @, \"RuntimeError\")"),
+    analyzeDocument("(1, 2) >> Add >> Expect(3).\ntrue >> Assert.\n0 >> ExpectError(1 / @, \"RuntimeError\")."),
     []
 );
-console.log("Use and test syntax tests passed.");
+console.log("Use and check syntax tests passed.");
