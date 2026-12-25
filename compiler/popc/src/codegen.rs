@@ -331,6 +331,8 @@ struct Scope {
     cur: String,
     cur_global: bool,
     cond_base: usize,
+    /// くり返しの深さ（Loop・Map などの中で作られたか）
+    rep: usize,
 }
 
 #[derive(Clone, PartialEq)]
@@ -396,6 +398,123 @@ fn is_simple(node: &Node) -> bool {
     }
 }
 
+/// 名前を最後に読むところを集める（後ろから，生きている名前を数える）。
+/// くり返す部分（Loop・Map の本体，クロージャ）は別の範囲として調べ，外からは「全部読む」とみなす
+fn last_uses(node: &Node, live: &mut HashSet<String>, out: &mut HashSet<*const Node>, user: &HashSet<String>) {
+    let repeated = |n: &Node, live: &mut HashSet<String>, out: &mut HashSet<*const Node>| {
+        let mut inner = HashSet::new();
+        last_uses(n, &mut inner, out, user);
+        live.extend(inner);
+    };
+    match &node.kind {
+        Kind::Variable(name) => {
+            if !live.contains(name) {
+                out.insert(node as *const Node);
+                live.insert(name.clone());
+            }
+        }
+        Kind::Bind { target } => {
+            if !matches!(target.kind, Kind::Variable(_)) {
+                let mut inner = HashSet::new();
+                last_uses(target, &mut inner, &mut HashSet::new(), user);
+                live.extend(inner);
+            }
+        }
+        Kind::Check { branches, .. } => {
+            let live_out = live.clone();
+            let mut l = live_out.clone();
+            for br in branches.iter().rev() {
+                let Kind::Branch { condition, block } = &br.kind else { continue };
+                let mut lb = live_out.clone();
+                last_uses(block, &mut lb, out, user);
+                lb.extend(l);
+                if let Some(c) = condition {
+                    last_uses(c, &mut lb, out, user);
+                }
+                l = lb;
+            }
+            *live = l;
+        }
+        Kind::TryCatch { try_block, catch_block, .. } => {
+            let mut lc = live.clone();
+            last_uses(catch_block, &mut lc, out, user);
+            live.extend(lc);
+            last_uses(try_block, live, out, user);
+        }
+        Kind::Loop { block, .. } => repeated(block, live, out),
+        Kind::BlockArg { .. } => repeated(node_children_first(node), live, out),
+        Kind::Stream { block, init, labeled, .. } => {
+            if let Some(l) = labeled {
+                for n in l.iter().rev() {
+                    repeated(n, live, out);
+                }
+            }
+            repeated(block, live, out);
+            if let Some(i) = init {
+                last_uses(i, live, out, user);
+            }
+        }
+        Kind::FunctionDef { block, .. } => {
+            let mut inner = HashSet::new();
+            last_uses(block, &mut inner, out, user);
+        }
+        Kind::Call { name, args, block_arg } if user.contains(name) => {
+            // 利用者の関数への引数は，処理引数としてくり返し呼ばれることがある
+            // （その中では値を手放さない）
+            let mut none = HashSet::new();
+            if let Some(b) = block_arg {
+                repeated(b, live, &mut none);
+            }
+            if let Some(a) = args {
+                for n in a.iter().rev() {
+                    repeated(n, live, &mut none);
+                }
+            }
+        }
+        _ => {
+            let mut kids: Vec<&Node> = vec![];
+            node.for_each_child(&mut |c| kids.push(unsafe { &*(c as *const Node) }));
+            for c in kids.into_iter().rev() {
+                last_uses(c, live, out, user);
+            }
+        }
+    }
+}
+
+fn node_children_first(node: &Node) -> &Node {
+    match &node.kind {
+        Kind::BlockArg { block, .. } => block,
+        _ => node,
+    }
+}
+
+/// その式が，計算を始めたときの `@` を読むか（大きめに見積もってよい）
+fn reads_cur(node: &Node) -> bool {
+    match &node.kind {
+        Kind::Implicit => true,
+        Kind::Variable(_) | Kind::Use { .. } | Kind::FunctionDef { .. } => false,
+        Kind::Literal(Lit::List(items)) => items.iter().any(reads_cur),
+        Kind::Literal(_) => false,
+        Kind::Dict { values, .. } => values.iter().any(reads_cur),
+        Kind::Binary { left, right, .. } => reads_cur(left) || reads_cur(right),
+        Kind::Unary { right, .. } => reads_cur(right),
+        Kind::Index { target, index } => reads_cur(target) || reads_cur(index),
+        Kind::Interp(parts) => parts.iter().any(|p| match p {
+            StrPart::Text(_) => false,
+            StrPart::Expr(e) => reads_cur(e),
+        }),
+        Kind::Fixed { expr, .. } => reads_cur(expr),
+        Kind::Pipeline { nodes, .. } => nodes.first().is_some_and(reads_cur),
+        Kind::Grouped { pipeline } => reads_cur(pipeline),
+        Kind::Conditional { pipeline, condition } => reads_cur(condition) || reads_cur(pipeline),
+        Kind::Block { pipelines } => {
+            pipelines.iter().all(|p| matches!(p.kind, Kind::Conditional { .. })) || pipelines.iter().any(reads_cur)
+        }
+        Kind::ArgList(items) => items.iter().any(reads_cur),
+        _ => true,
+    }
+}
+
 /// 名前を束縛するところをすべて集める（大きめに見積もってよい）
 fn collect_binds(node: &Node, out: &mut BTreeSet<String>) {
     match &node.kind {
@@ -435,6 +554,12 @@ pub struct Compiler {
     fn_caps: BTreeMap<String, BTreeSet<String>>,
     fn_ids: HashMap<String, usize>,
     label_n: usize,
+    /// いま計算している式が，パイプラインの段階そのものか
+    stage_pos: bool,
+    /// くり返しの深さ
+    rep: usize,
+    /// 名前を最後に読むところ（ここで値を手放してよい）
+    last_uses: HashSet<*const Node>,
     pub errors: Vec<String>,
 }
 
@@ -454,6 +579,9 @@ pub fn compile(program: &Node, builtins: HashSet<String>) -> Result<String, Stri
         fn_caps: BTreeMap::new(),
         fn_ids: HashMap::new(),
         label_n: 0,
+        stage_pos: false,
+        rep: 0,
+        last_uses: HashSet::new(),
         errors: vec![],
     };
     c.program(program);
@@ -638,7 +766,9 @@ impl Compiler {
     fn push_scope(&mut self, kind: ScopeKind, cur: String) {
         let f = self.f();
         let cond_base = f.cond_depth;
-        f.scopes.push(Scope { kind, vars: vec![], procs: vec![], cur, cur_global: false, cond_base });
+        let rep = self.rep;
+        let f = self.f();
+        f.scopes.push(Scope { kind, vars: vec![], procs: vec![], cur, cur_global: false, cond_base, rep });
     }
 
     /// 新しいスコープを作り，スタックの上の値（持ち主ごと）を `@` にする
@@ -863,6 +993,28 @@ impl Compiler {
         self.e("call $dup");
     }
 
+    /// 最後に読むところで，名前の値を持ち主ごと取り出す（できたら true）
+    fn move_var(&mut self, name: &str) -> bool {
+        let rep = self.rep;
+        let f = self.fns.last().unwrap();
+        for s in f.scopes.iter().rev() {
+            if let Some(v) = s.vars.iter().find(|v| v.name == name) {
+                if v.global || !v.definite || s.rep != rep {
+                    return false;
+                }
+                let slot = v.slot.clone();
+                self.e(&format!("local.get {slot}"));
+                self.e(&format!("i64.const {UNDEF}"));
+                self.e(&format!("local.set {slot}"));
+                return true;
+            }
+            if s.kind == ScopeKind::Call {
+                return false;
+            }
+        }
+        false
+    }
+
     fn is_definite_last(&self, name: &str) -> bool {
         // read_var で最後に見つけた候補が「必ず束縛済み」か（候補が 1 つのときだけ使う）
         let k = self.fns.len() - 1;
@@ -985,6 +1137,12 @@ impl Compiler {
             }
         }
         self.global_names = names;
+        let user_names: HashSet<String> = statements
+            .iter()
+            .filter_map(|st| if let Kind::FunctionDef { name, .. } = &st.kind { Some(name.clone()) } else { None })
+            .collect();
+        let mut live = HashSet::new();
+        last_uses(program, &mut live, &mut self.last_uses, &user_names);
         for st in statements {
             match &st.kind {
                 Kind::FunctionDef { name, params, .. } => {
@@ -1080,6 +1238,9 @@ impl Compiler {
         self.push_scope(ScopeKind::Call, "$cur".into());
         self.f().lines.push((block.line, block.column));
         self.bind_params(name, params, block);
+        if !reads_cur(block) {
+            self.kill_cur(true);
+        }
         self.block(block);
         let t = self.local("i64");
         self.e(&format!("local.set {t}"));
@@ -1332,30 +1493,60 @@ impl Compiler {
             self.expr(node);
             return;
         };
-        let input = self.local("i64");
+        let is_cond = |p: &Node| matches!(p.kind, Kind::Conditional { .. });
+        let n = pipelines.len();
+        // 最後の「スキップされない文」。それより前の文の値は使われない
+        let last_nc = pipelines.iter().rposition(|p| !is_cond(p));
+        // 入力の値を最後に使う文（0 は `@` をそのまま使う）
+        let last_reader = (1..n).rev().find(|&i| reads_cur(&pipelines[i]));
+        let need_input = last_reader.is_some() || last_nc.is_none();
         let result = self.local("i64");
-        self.get_cur();
-        self.e(&format!("local.tee {input}"));
-        self.e("call $dup");
+        let input = self.local("i64");
+        if need_input {
+            self.get_cur();
+            self.e(&format!("local.set {input}"));
+        }
+        if last_nc.is_none() {
+            // すべてスキップされたら，入力の値がブロックの値
+            self.e(&format!("local.get {input}"));
+            self.e("call $dup");
+        } else {
+            self.e(&format!("i64.const {UNDEF}"));
+        }
         self.e(&format!("local.set {result}"));
         for (i, st) in pipelines.iter().enumerate() {
+            let reads = reads_cur(st);
             if i > 0 {
-                self.e(&format!("local.get {input}"));
-                self.e("call $dup");
-                self.set_cur();
+                self.kill_cur(true);
+                if reads {
+                    self.e(&format!("local.get {input}"));
+                    if Some(i) == last_reader && last_nc.is_some() {
+                        self.e(&format!("i64.const {UNDEF}"));
+                        self.e(&format!("local.set {input}"));
+                    } else {
+                        self.e("call $dup");
+                    }
+                    self.set_cur();
+                }
+            } else if !reads {
+                self.kill_cur(true);
             }
             self.statement(st);
-            self.keep_result(&result);
+            if last_nc.is_some_and(|l| i < l) {
+                self.drop_v();
+            } else {
+                self.keep_result(&result);
+            }
         }
-        self.e(&format!("local.get {result}"));
-        self.e("call $dup");
-        self.set_cur();
-        self.e(&format!("local.get {input}"));
-        self.drop_v();
+        if need_input {
+            self.e(&format!("local.get {input}"));
+            self.drop_v();
+        }
         self.e(&format!("local.get {result}"));
     }
 
     fn expr(&mut self, node: &Node) {
+        let sp = std::mem::take(&mut self.stage_pos);
         match &node.kind {
             Kind::Literal(lit) => self.literal(lit, node),
             Kind::Dict { keys, values } => {
@@ -1369,7 +1560,11 @@ impl Compiler {
                 }
                 self.drop_saved(saved);
             }
-            Kind::Variable(name) => self.read_var(name),
+            Kind::Variable(name) => {
+                if !(self.last_uses.contains(&(node as *const Node)) && self.move_var(name)) {
+                    self.read_var(name)
+                }
+            }
             Kind::Implicit => self.get_cur(),
             Kind::Binary { left, op, right } => self.binary(left, op, right),
             Kind::Unary { op, right } => {
@@ -1424,9 +1619,12 @@ impl Compiler {
             }
             Kind::Bind { target } => match &target.kind {
                 Kind::Variable(name) => {
-                    self.get_cur();
+                    self.take_cur(sp);
+                    let t = self.local("i64");
+                    self.e(&format!("local.tee {t}"));
+                    self.e("call $dup");
                     self.bind(name);
-                    self.get_cur();
+                    self.e(&format!("local.get {t}"));
                 }
                 Kind::Index { .. } => self.raise_value("RuntimeError", "Collection assignment is not supported; use Set or Update"),
                 _ => self.raise_value("RuntimeError", "Invalid bind target"),
@@ -1465,14 +1663,14 @@ impl Compiler {
                     self.e("call $rt_seq_push");
                 }
             }
-            Kind::Call { name, args, block_arg } => self.call(node, name, args.as_deref(), block_arg.as_deref()),
-            Kind::Check { branches, alias_names } => self.check(branches, alias_names),
-            Kind::Loop { block, alias_names } => self.loop_block(block, alias_names),
+            Kind::Call { name, args, block_arg } => self.call(node, name, args.as_deref(), block_arg.as_deref(), sp),
+            Kind::Check { branches, alias_names } => self.check(branches, alias_names, sp),
+            Kind::Loop { block, alias_names } => self.loop_block(block, alias_names, sp),
             Kind::TryCatch { try_block, catch_block, try_aliases, catch_aliases } => {
-                self.try_catch(try_block, catch_block, try_aliases, catch_aliases)
+                self.try_catch(try_block, catch_block, try_aliases, catch_aliases, sp)
             }
             Kind::Break | Kind::Return => {
-                self.get_cur();
+                self.take_cur(sp);
                 self.jump(matches!(node.kind, Kind::Break));
                 self.e(&format!("i64.const {NULL}"));
             }
@@ -1661,10 +1859,7 @@ impl Compiler {
                 fa + 2
             }
         };
-        // ここでスタックに今の値がある。`@` にもする
-        let val = self.local("i64");
-        self.e(&format!("local.tee {val}"));
-        self.e("call $dup");
+        // ここでスタックに今の値がある。`@` にする（値の持ち主は `@`）
         self.set_cur();
         for i in start..end {
             let n = &nodes[i];
@@ -1672,7 +1867,8 @@ impl Compiler {
             if op == ">?>" {
                 let (line, _) = op_positions.get(i - 1).copied().unwrap_or((node.line, node.column));
                 let label = stage_label(&nodes[i - 1]);
-                self.e(&format!("local.get {val}"));
+                let c = self.cur();
+                self.e(&format!("local.get {c}"));
                 self.e(&format!("i32.const {line}"));
                 if label.is_empty() {
                     self.e(&format!("i64.const {NULL}"));
@@ -1684,24 +1880,47 @@ impl Compiler {
             if let Kind::Stream { .. } = &n.kind {
                 self.stream(n);
             } else {
-                self.stage(n);
+                self.stage_pos = true;
+                self.expr(n);
+                self.stage_pos = false;
             }
-            self.e(&format!("local.get {val}"));
-            self.drop_v();
-            self.e(&format!("local.tee {val}"));
-            self.e("call $dup");
             self.set_cur();
         }
-        self.e(&format!("local.get {val}"));
+        self.get_cur();
     }
 
     fn stage(&mut self, n: &Node) {
+        self.stage_pos = true;
         self.expr(n);
+        self.stage_pos = false;
+    }
+
+    /// パイプラインの段階として，いまの `@` を読む（このあと `@` は書きかえられるので，持ち主ごと取り出してよい）
+    fn take_cur(&mut self, stage: bool) {
+        if stage {
+            let c = self.cur();
+            self.e(&format!("local.get {c}"));
+            self.e(&format!("i64.const {UNDEF}"));
+            self.e(&format!("local.set {c}"));
+        } else {
+            self.get_cur();
+        }
+    }
+
+    /// 段階の呼び出しで，値を作り終えたあと `@` を手放す（呼ばれた側で値を書きかえられるように）
+    fn kill_cur(&mut self, stage: bool) {
+        if stage {
+            let c = self.cur();
+            self.e(&format!("local.get {c}"));
+            self.e("call $drop");
+            self.e(&format!("i64.const {UNDEF}"));
+            self.e(&format!("local.set {c}"));
+        }
     }
 
     // ---- 呼び出し ----
 
-    fn call(&mut self, node: &Node, name: &str, args: Option<&[Node]>, block_arg: Option<&Node>) {
+    fn call(&mut self, node: &Node, name: &str, args: Option<&[Node]>, block_arg: Option<&Node>, sp: bool) {
         let (line, col) = (node.line, node.column);
         // 0. 処理引数
         if let Some(slot) = self.find_proc(name) {
@@ -1710,7 +1929,7 @@ impl Compiler {
                 return;
             }
             self.e(&format!("local.get {slot}"));
-            self.get_cur();
+            self.take_cur(sp);
             self.e(&format!("local.get {slot}"));
             self.e("call $rt_closure_func");
             self.e("call_indirect (type $clo)");
@@ -1741,6 +1960,7 @@ impl Compiler {
                     }
                 }
             }
+            self.kill_cur(sp);
             self.e(&format!("call {wat}"));
             let (l, c) = self.line();
             self.chk_at(l, c, origin.as_deref(), false);
@@ -1749,7 +1969,7 @@ impl Compiler {
         // 2. 標準処理
         match name {
             "Return" | "Break" if args.is_none() && block_arg.is_none() => {
-                self.get_cur();
+                self.take_cur(sp);
                 self.jump(name == "Break");
                 self.e(&format!("i64.const {NULL}"));
                 return;
@@ -1770,6 +1990,7 @@ impl Compiler {
                 return;
             }
             self.call_value(args, &HashSet::new());
+            self.kill_cur(sp);
             self.used_builtins.insert(name.to_string());
             self.e(&format!("call $b_{name}"));
             self.chk_at(line, col, None, false);
@@ -1945,9 +2166,9 @@ impl Compiler {
 
     // ---- 制御のブロック ----
 
-    fn check(&mut self, branches: &[Node], aliases: &[String]) {
+    fn check(&mut self, branches: &[Node], aliases: &[String], sp: bool) {
         let val = self.local("i64");
-        self.get_cur();
+        self.take_cur(sp);
         self.e(&format!("local.set {val}"));
         let done = self.label();
         self.e(&format!("block {done} (result i64)"));
@@ -1990,25 +2211,32 @@ impl Compiler {
         self.drop_v();
     }
 
-    fn loop_block(&mut self, block: &Node, aliases: &[String]) {
+    fn loop_block(&mut self, block: &Node, aliases: &[String], sp: bool) {
         let val = self.local("i64");
-        self.get_cur();
+        self.take_cur(sp);
         self.e(&format!("local.set {val}"));
         let brk = self.label();
         let top = self.label();
         self.e(&format!("block {brk} (result i64)"));
+        self.rep += 1;
         self.e(&format!("loop {top}"));
+        // val は持ち主ごと `@` へ移す（くり返しの終わりに，ブロックの値を入れ直す）
         self.e(&format!("local.get {val}"));
-        self.e("call $dup");
+        self.e(&format!("i64.const {UNDEF}"));
+        self.e(&format!("local.set {val}"));
         self.enter(ScopeKind::LoopIter);
         let si = self.fns.last().unwrap().scopes.len() - 1;
         self.f().loops.push((brk.clone(), si));
         self.bind_aliases_from_cur(aliases);
+        if !reads_cur(block) {
+            self.kill_cur(true);
+        }
         self.block(block);
         let t = self.local("i64");
         self.e(&format!("local.set {t}"));
         self.f().loops.pop();
         self.exit();
+        self.rep -= 1;
         self.e(&format!("local.get {val}"));
         self.drop_v();
         self.e(&format!("local.get {t}"));
@@ -2024,9 +2252,9 @@ impl Compiler {
         self.e(&format!("local.set {val}"));
     }
 
-    fn try_catch(&mut self, try_block: &Node, catch_block: &Node, try_aliases: &[String], catch_aliases: &[String]) {
+    fn try_catch(&mut self, try_block: &Node, catch_block: &Node, try_aliases: &[String], catch_aliases: &[String], sp: bool) {
         let val = self.local("i64");
-        self.get_cur();
+        self.take_cur(sp);
         self.e(&format!("local.set {val}"));
         let done = self.label();
         let catch = self.label();
@@ -2067,11 +2295,13 @@ impl Compiler {
         let Kind::Stream { stream_type, var_names, block, init, labeled } = &n.kind else { unreachable!() };
         let st = stream_type.as_str();
         self.f().lines.push((n.line, n.column));
+        self.rep += 1;
         match st {
             "Fork" => self.fork(var_names, block, labeled.as_deref()),
             "Update" => self.update(var_names, block),
             _ => self.list_stream(st, var_names, block, init.as_deref()),
         }
+        self.rep -= 1;
         self.f().lines.pop();
     }
 
@@ -2095,7 +2325,7 @@ impl Compiler {
         let len = self.local("i32");
         let i = self.local("i32");
         let out = self.local("i64");
-        self.get_cur();
+        self.take_cur(true);
         self.e(&format!("i32.const {msg}"));
         self.e("call $rt_expect_list");
         self.chk();
@@ -2298,7 +2528,7 @@ impl Compiler {
 
     fn fork(&mut self, aliases: &[String], block: &Node, labeled: Option<&[Node]>) {
         let val = self.local("i64");
-        self.get_cur();
+        self.take_cur(true);
         self.e(&format!("local.set {val}"));
         let entries: Vec<(Option<String>, &Node)> = match labeled {
             Some(es) => es
@@ -2342,7 +2572,7 @@ impl Compiler {
 
     fn update(&mut self, aliases: &[String], block: &Node) {
         let d = self.local("i64");
-        self.get_cur();
+        self.take_cur(true);
         self.e(&format!("local.tee {d}"));
         self.e("i64.const 48");
         self.e("i64.shr_u");
