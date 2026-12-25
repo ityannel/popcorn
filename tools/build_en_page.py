@@ -90,13 +90,8 @@ TEXT = [
     ("<code>&gt;?&gt;</code>のぞく", "<code>&gt;?&gt;</code>Peek"),
     ("<code>&gt;!&gt;</code>差し替える", "<code>&gt;!&gt;</code>Fallback"),
     ("<code>Fork</code>分ける", "<code>Fork</code>Split"),
-    ("<code>Test</code>確かめる", "<code>Test</code>Test"),
     ("<code>!</code>エラー", "<code>!</code>Errors"),
     ("<span><code>text</code> に入れる文字</span>", "<span>Value of <code>text</code></span>"),
-    (
-        "<span>わざとバグを入れる（<code>+</code> を <code>-</code> に）</span>",
-        "<span>Add a bug on purpose (<code>+</code> becomes <code>-</code>)</span>",
-    ),
     # 06 try
     ("<span>06</span>試す", "<span>06</span>Try"),
     ('<h2>本物の PopCorn を<br class="sp">ここで</h2>', '<h2>Real PopCorn,<br class="sp"> right here</h2>'),

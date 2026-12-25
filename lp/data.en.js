@@ -287,13 +287,6 @@ window.POPCORN_LP = Object.assign(window.POPCORN_LP || {}, {
       "emoji": "🛒",
       "interactive": false,
       "code": "[120, 250, 80, 300] >> Reduce(0) as (acc, price):\n    acc + price.\n>> total.\n\n\"Your total is {total} yen.\" >> Display."
-    },
-    {
-      "id": "write-tests",
-      "label": "Write tests",
-      "emoji": "✅",
-      "interactive": false,
-      "code": "(price, rate) >> pop Discount:\n    price * (100 - rate) / 100 >> Round.\n\npop TestDiscount:\n    1000 >> Discount(20) >> Expect(800).\n    999 >> Discount(10) >> Expect(899).\n\npop TestNoDiscount:\n    500 >> Discount(0) >> Expect(500).\n\npop TestPriceIsNumber:\n    \"1000 yen\" >> ExpectError(@ >> Discount(10), \"TypeError\")."
     }
   ],
   "lessons": [

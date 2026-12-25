@@ -138,12 +138,6 @@
         <path d="M3 3h1v1h-1zM5 3h2v1h-2zM8 3h2v1h-2zM3 4h1v1h-1zM5 4h2v1h-2zM8 4h2v1h-2zM4 6h1v1h-1zM6 6h2v1h-2z" fill="#8fb8ff"/>
         <path d="M4 10h1v1h-1zM10 10h1v1h-1z" fill="#8a93b8"/>
       </symbol>
-      <symbol id="i-ex-write-tests" viewBox="0 0 12 12" shape-rendering="crispEdges">
-        <path d="M1 0h10v1h-10zM0 1h1v1h-1zM11 1h1v1h-1zM0 2h1v1h-1zM11 2h1v1h-1zM0 3h1v1h-1zM11 3h1v1h-1zM0 4h1v1h-1zM11 4h1v1h-1zM0 5h1v1h-1zM11 5h1v1h-1zM0 6h1v1h-1zM11 6h1v1h-1zM0 7h1v1h-1zM11 7h1v1h-1zM0 8h1v1h-1zM11 8h1v1h-1zM0 9h1v1h-1zM11 9h1v1h-1zM0 10h1v1h-1zM11 10h1v1h-1zM1 11h10v1h-10z" fill="#13204a"/>
-        <path d="M9 2h2v1h-2zM8 3h2v1h-2zM7 4h2v1h-2zM2 5h2v1h-2zM6 5h2v1h-2zM3 6h4v1h-4zM4 7h2v1h-2z" fill="#ffffff"/>
-        <path d="M1 1h10v1h-10zM1 2h8v1h-8zM1 3h7v1h-7zM10 3h1v1h-1zM1 4h6v1h-6zM9 4h2v1h-2zM1 5h1v1h-1zM4 5h2v1h-2zM8 5h3v1h-3zM1 6h2v1h-2zM7 6h4v1h-4zM1 7h3v1h-3zM6 7h5v1h-5zM1 8h10v1h-10zM1 9h10v1h-10z" fill="#3ddc97"/>
-        <path d="M1 10h10v1h-10z" fill="#1fa673"/>
-      </symbol>
       <symbol id="i-github" viewBox="0 0 12 12" shape-rendering="crispEdges">
         <path d="M3 0h6v1h-6zM1 1h10v1h-10zM1 2h2v1h-2zM4 2h4v1h-4zM9 2h2v1h-2zM0 3h3v1h-3zM5 3h2v1h-2zM9 3h3v1h-3zM0 4h3v1h-3zM9 4h3v1h-3zM0 5h2v1h-2zM10 5h2v1h-2zM0 6h2v1h-2zM10 6h2v1h-2zM0 7h3v1h-3zM9 7h3v1h-3zM0 8h1v1h-1zM2 8h2v1h-2zM8 8h4v1h-4zM1 9h1v1h-1zM8 9h3v1h-3zM2 10h2v1h-2zM8 10h2v1h-2zM4 11h4v1h-4z" fill="#13204a"/>
         <path d="M3 2h1v1h-1zM8 2h1v1h-1zM3 3h2v1h-2zM7 3h2v1h-2zM3 4h6v1h-6zM2 5h8v1h-8zM2 6h8v1h-8zM3 7h6v1h-6zM1 8h1v1h-1zM4 8h4v1h-4zM2 9h6v1h-6zM4 10h4v1h-4z" fill="#ffffff"/>
@@ -317,7 +311,6 @@
             <button role="tab" id="tab-peek" aria-controls="panel-peek" aria-selected="true"><code>&gt;?&gt;</code>のぞく</button>
             <button role="tab" id="tab-fallback" aria-controls="panel-fallback" aria-selected="false" tabindex="-1"><code>&gt;!&gt;</code>差し替える</button>
             <button role="tab" id="tab-fork" aria-controls="panel-fork" aria-selected="false" tabindex="-1"><code>Fork</code>分ける</button>
-            <button role="tab" id="tab-test" aria-controls="panel-test" aria-selected="false" tabindex="-1"><code>Test</code>確かめる</button>
             <button role="tab" id="tab-error" aria-controls="panel-error" aria-selected="false" tabindex="-1"><code>!</code>エラー</button>
           </div>
 
@@ -345,20 +338,6 @@
               <div class="fork-inputs" id="forkInputs"></div>
               <pre class="code code-dark" id="forkCode"></pre>
               <div class="fork-tree" id="forkTree" aria-live="polite"></div>
-            </div>
-          </div>
-
-          <div class="tool-panel" role="tabpanel" id="panel-test" aria-labelledby="tab-test" hidden>
-            <div class="tool-text">
-              <label class="switch">
-                <input type="checkbox" id="testBug">
-                <span class="switch-ui" aria-hidden="true"></span>
-                <span>わざとバグを入れる（<code>+</code> を <code>-</code> に）</span>
-              </label>
-            </div>
-            <div class="tool-demo">
-              <pre class="code code-dark" id="testCode"></pre>
-              <pre class="console" id="testOut" aria-live="polite"></pre>
             </div>
           </div>
 

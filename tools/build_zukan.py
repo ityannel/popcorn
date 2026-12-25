@@ -39,7 +39,7 @@ TYPES = [
     ("conv", "変換", "Convert", ("型", "値", "変換", "JSON")),
     ("time", "時間", "Time", ("時間",)),
     ("io", "外と話す", "Outside", ("入出力", "AI")),
-    ("test", "テスト", "Test", ("テスト", "エラー")),
+    ("test", "確かめる", "Verify", ("確認", "エラー")),
 ]
 
 # 名前: (日本語の一言, English, 例のコード（None なら DOCS の最初の例）, 書いておく答え (ja, en)（None なら計算する）)
@@ -257,7 +257,7 @@ ENTRIES = {
     "HttpRequest": ("どんな HTTP でも送る", "Send any HTTP request", '("GET", "https://example.com", {}, "") >> HttpRequest >> Get("status").', ("200 など", "e.g. 200")),
     "Ask": ("AI に聞く", "Ask the AI", '"What is PopCorn?" >> Ask.', ("AI の答え", "The AI's answer")),
     "AskJson": ("AI に JSON で答えてもらう", "Ask the AI for JSON", '\'Color of an apple as {"color": ...}\' >> AskJson >> Get("color").', ("\"red\" など", "e.g. \"red\"")),
-    # テスト
+    # 確かめる
     "Throw": ("エラーを起こす", "Raise an error", '"too big" >> Throw.', ("UserError: too big", "UserError: too big")),
     "Expect": ("思った値か確かめる", "Check the value is right", "(1 + 1, 2) >> Expect.", None),
     "Assert": ("true か確かめる", "Check it is true", "3 > 2 >> Assert.", None),

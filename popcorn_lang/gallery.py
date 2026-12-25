@@ -346,27 +346,6 @@ GALLERY = (
             '"今日のおやつは {snack} です。" >> Display.'
         ),
     },
-    {
-        "id": "write-tests",
-        "category": "テスト",
-        "title": "テスト｜関数が正しいか確かめよう",
-        "description": "Test で始まる関数を書くと、実行のあとでテストとして呼ばれます。Expect の数を変えて、失敗の表示も見てみましょう。",
-        "interactive": False,
-        "code": (
-            "(price, rate) >> pop Discount:\n"
-            "    price * (100 - rate) / 100 >> Round.\n"
-            "\n"
-            "pop TestDiscount:\n"
-            "    1000 >> Discount(20) >> Expect(800).\n"
-            "    999 >> Discount(10) >> Expect(899).\n"
-            "\n"
-            "pop TestNoDiscount:\n"
-            "    500 >> Discount(0) >> Expect(500).\n"
-            "\n"
-            "pop TestPriceIsNumber:\n"
-            '    "千円" >> ExpectError(@ >> Discount(10), "TypeError").'
-        ),
-    },
 )
 
 
@@ -596,25 +575,6 @@ GALLERY_EN: dict[str, dict[str, str]] = {
             "(0, 3) >> Random >> index.\n"
             "snacks >> Get(index) >> snack.\n\n"
             '"Today\'s snack is {snack}." >> Display.'
-        ),
-    },
-    "write-tests": {
-        "category": "Tests",
-        "title": "Tests｜Check that a function is right",
-        "description": "Functions whose names start with Test run as tests after the program. Change a number in Expect to see a failure too.",
-        "code": (
-            "(price, rate) >> pop Discount:\n"
-            "    price * (100 - rate) / 100 >> Round.\n"
-            "\n"
-            "pop TestDiscount:\n"
-            "    1000 >> Discount(20) >> Expect(800).\n"
-            "    999 >> Discount(10) >> Expect(899).\n"
-            "\n"
-            "pop TestNoDiscount:\n"
-            "    500 >> Discount(0) >> Expect(500).\n"
-            "\n"
-            "pop TestPriceIsNumber:\n"
-            '    "a thousand" >> ExpectError(@ >> Discount(10), "TypeError").'
         ),
     },
 }

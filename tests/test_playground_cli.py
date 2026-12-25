@@ -7,7 +7,6 @@ from popcorn_lang.playground_cli import PlaygroundRepl, run_command
 FILES = {
     "main.pop": 'Args >> Display.\n"lib/hi.pop" >> Use.\nHi.\n',
     "lib/hi.pop": 'pop Hi:\n    "hi" >> Display.\n',
-    "tests/add_test.pop": "pop TestAdd:\n    (1, 2) >> Add >> Expect(3).\n",
     "broken.pop": "1 >> Nope.\n",
     "logo.png": "data:image/png;base64,AAAA",
 }
@@ -49,16 +48,9 @@ def test_ast_and_migrate(capsys):
     assert result == {"code": 0} and "no '{ }' blocks" in out
 
 
-def test_test_command_reads_playground_files(capsys):
-    result, out = run(["test"], capsys)
-    assert result == {"code": 0}
-    assert "tests/add_test.pop" in out and "✓ TestAdd" in out
-    result, out = run(["test", "tests/add_test.pop"], capsys)
-    assert result == {"code": 0}
-    result, out = run(["test", "nowhere"], capsys)
-    assert result == {"code": 1} and "nowhere" in out
-    result, out = run(["test", "lib"], capsys)
-    assert result == {"code": 1} and "テストファイルが見つかりません" in out
+def test_removed_test_command_points_to_expect(capsys):
+    result, out = run(["test", "main.pop"], capsys)
+    assert result == {"code": 2} and "Expect(3)" in out
 
 
 def test_no_file_starts_the_repl(capsys):
@@ -109,7 +101,3 @@ def test_paths_are_relative_to_the_terminal_folder(capsys):
     result = asyncio.run(run_command(["../main.pop", "x"], dict(FILES), cwd="lib"))
     assert result == {"code": 0}
     assert capsys.readouterr().out.splitlines() == ['["x"]', "hi"]
-    result = asyncio.run(run_command(["test"], dict(FILES), cwd="tests"))
-    assert result == {"code": 0} and "tests/add_test.pop" in capsys.readouterr().out
-    result = asyncio.run(run_command(["test"], dict(FILES), cwd="lib"))
-    assert result == {"code": 1}

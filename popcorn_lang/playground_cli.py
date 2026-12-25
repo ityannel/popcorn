@@ -1,7 +1,6 @@
 """Playground のコマンドライン。`popcorn` コマンドと同じ使い方で、ブラウザの中のファイルを動かす。
 
     popcorn main.pop a b c        main.pop を実行する（Args は ["a", "b", "c"]）
-    popcorn test [ファイルかフォルダー]   テストを実行する
     popcorn --ast main.pop        構文木を JSON で出す
     popcorn --migrate main.pop    古い { } ブロックを : と字下げに書きかえる
     popcorn --version / --help
@@ -14,13 +13,12 @@ from __future__ import annotations
 
 import posixpath
 
-from .cli import ReplSession, build_parser, build_test_parser, evaluate, format_error, get_ast_json
+from .cli import ReplSession, build_parser, evaluate, format_error, get_ast_json, removed_test_command
 from .lexer import LexerError
 from .migrate import MigrationError, migrate_braces
 from .parser import ParseError
 from .evaluator import EvaluatorError, PopCornError
 from .i18n import t
-from .testing import run_virtual_test_paths
 
 
 def normalize_path(path: str, cwd: str = "") -> str:
@@ -60,11 +58,8 @@ async def run_command(argv: list[str], files: dict[str, str], cwd: str = "") -> 
     argv = [str(item) for item in argv]
     cwd = normalize_path(cwd).strip(".")
     if argv and argv[0] == "test" and normalize_path("test", cwd) not in files:
-        options, code = _parse(build_test_parser(), argv[1:])
-        if options is None:
-            return {"code": code}
-        targets = [normalize_path(str(path), cwd) for path in options.paths] or [cwd or "."]
-        return {"code": await run_virtual_test_paths(targets, files)}
+        print(removed_test_command())
+        return {"code": 2}
 
     options, code = _parse(build_parser(), argv)
     if options is None:

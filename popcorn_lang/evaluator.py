@@ -458,7 +458,7 @@ class Evaluator:
         try:
             return await self._eval_pipeline_stages(node, env)
         except PopCornError as exc:
-            # 行番号がまだなければ、いちばん内側の文の行を覚えておく（テストの報告などで使う）
+            # 行番号がまだなければ、いちばん内側の文の行を覚えておく
             if exc.line is None and getattr(node, "line", None):
                 exc.line = node.line
                 exc.column = node.column
@@ -940,7 +940,7 @@ class Evaluator:
                 if inspect.iscoroutine(res):
                     res = await res
             except PopCornError as exc:
-                # どこで起きたかを、テストの報告などで示せるように覚えておく
+                # どこで起きたかを示せるように覚えておく
                 if exc.line is None:
                     exc.line = node.line
                     exc.column = node.column
