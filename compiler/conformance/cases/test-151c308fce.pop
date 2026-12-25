@@ -1,0 +1,6 @@
+2.0 >> Loop as (x):
+    x >> Break when x * x - 2 < 0.000001.
+    x - (x * x - 2) / (2 * x).
+>> root.
+[(1, 2)] >> Map as (p) (p) >> pairs.
+(root, pairs).

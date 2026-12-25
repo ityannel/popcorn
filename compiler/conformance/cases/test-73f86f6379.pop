@@ -1,0 +1,6 @@
+[1, 2] >> Map as x:
+    //: 中のコメント
+        x >> Undefined.
+    x * 10
+>> ys.
+ys.

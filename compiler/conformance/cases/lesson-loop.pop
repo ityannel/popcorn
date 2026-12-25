@@ -1,0 +1,6 @@
+0 >> Loop as state:
+    state >> Break when state >= 5.
+    state + 1.
+>> result.
+
+result >> Display.

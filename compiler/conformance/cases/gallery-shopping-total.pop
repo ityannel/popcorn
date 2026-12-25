@@ -1,0 +1,5 @@
+[120, 250, 80, 300] >> Reduce(0) as (acc, price):
+    acc + price.
+>> total.
+
+"お買い物の合計は {total} 円です。" >> Display.

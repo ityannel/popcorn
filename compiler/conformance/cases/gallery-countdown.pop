@@ -1,0 +1,7 @@
+5 >> Loop as count:
+    count >> Display.
+    "発射！" >> Break when count == 0.
+    count - 1.
+>> result.
+
+result >> Display.

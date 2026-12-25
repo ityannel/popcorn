@@ -1,0 +1,10 @@
+
+(xs) >> pop Total:
+    xs >> Reduce(0) as (acc, x):
+        acc + x
+
+[
+1, 2,
+3
+] >> Total >> r.
+r.

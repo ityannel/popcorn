@@ -1,0 +1,3 @@
+[72, 85, 90] >> All (@ >= 60) >> passed.          // true
+["a", "", "c"] >> Any (@ == "") >> has_empty.     // true
+[true, false] >> Any >> some.                      // ブロックを省くと、要素そのものを調べる

@@ -1,0 +1,10 @@
+
+(num) >> pop FizzBuzz:
+    num >> Check:
+        when num % 15 == 0: "FizzBuzz"
+        when num % 3 == 0: "Fizz"
+        when num % 5 == 0: "Buzz"
+        else: num
+
+(1, 20) >> Range >> Map (@ >> FizzBuzz) >> result.
+result.

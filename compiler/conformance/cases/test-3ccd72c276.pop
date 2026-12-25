@@ -1,0 +1,2 @@
+[] >> Reduce(42) as (acc, item):
+    acc + item.

@@ -1,0 +1,5 @@
+
+(Check:
+    when true: 1
+    else: 2
+) + 10.

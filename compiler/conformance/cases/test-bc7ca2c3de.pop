@@ -1,0 +1,8 @@
+
+            (x) >> pop Early:
+                x >> Try:
+                    99 >> Return.
+                Catch as err:
+                    -1.
+            1 >> Early.
+            

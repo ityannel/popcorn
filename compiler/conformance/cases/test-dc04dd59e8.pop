@@ -1,0 +1,13 @@
+
+            (n) >> pop Classify:
+                n >> Check:
+                    when @ > 0:
+                        "huge" >> Return when @ > 100.
+                        "positive"
+                    when @ == 0:
+                        "zero"
+                    else:
+                        "negative"
+            [200, 5, 0, -3] >> Map as x:
+                x >> Classify
+            

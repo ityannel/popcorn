@@ -1,0 +1,1 @@
+items >> Return when (items >> Length) <= 1.

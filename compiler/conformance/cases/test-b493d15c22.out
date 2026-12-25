@@ -1,0 +1,2 @@
+--- error
+SyntaxError: 'Filter Return' is not allowed as a process-name body; write a block: 'Filter:' at line 1, column 15

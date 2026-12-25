@@ -1,0 +1,2 @@
+--- result
+(Dict) {"type": "RuntimeError", "message": "Division by zero"}

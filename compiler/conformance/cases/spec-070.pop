@@ -1,0 +1,3 @@
+popcorn test                  // いまのフォルダの中の *_test.pop を、すべて実行
+popcorn test calc_test.pop    // ファイルを指定して実行（名前は自由）
+popcorn test tests            // フォルダの中の *_test.pop を実行

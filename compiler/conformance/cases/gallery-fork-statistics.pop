@@ -1,0 +1,8 @@
+[4, 8, 15, 16, 23, 42] >> scores.
+scores >> Fork as values:
+    total: values >> Sum.
+    max:   values >> Max.
+    min:   values >> Min.
+>> summary.
+
+summary >> Display.

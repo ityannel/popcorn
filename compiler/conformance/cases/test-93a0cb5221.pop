@@ -1,0 +1,4 @@
+1 >> Try:
+    @ >> Expect(2).
+Catch as err:
+    err::type.

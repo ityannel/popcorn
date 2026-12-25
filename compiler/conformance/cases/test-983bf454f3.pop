@@ -1,0 +1,6 @@
+
+(n) >> pop Down:
+    n >> Check:
+        when n == 0: 0
+        else: n - 1 >> Down
+3000 >> Down.

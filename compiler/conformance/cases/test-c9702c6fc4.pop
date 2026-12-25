@@ -1,0 +1,6 @@
+
+            "42" >> Try:
+                @ >> Num.
+            Catch as err:
+                0.
+            

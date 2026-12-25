@@ -1,0 +1,2 @@
+1 >> Check { when @ == 1: 1
+ else: 2 }

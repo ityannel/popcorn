@@ -1,0 +1,2 @@
+--- error
+TypeError: GetPath requires (target, path) where path is a List of keys and indices

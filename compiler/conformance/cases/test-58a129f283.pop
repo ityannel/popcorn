@@ -1,0 +1,1 @@
+["ab", "cd"] >> Map (@ >> Slice((@ >> Length) - 1, @ >> Length)).

@@ -1,0 +1,2 @@
+--- error
+SyntaxError: Expected '.' at the end of the statement, but got '3.14' at line 1, column 4

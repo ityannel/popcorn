@@ -1,0 +1,2 @@
+--- error
+TypeError: FromEntries requires a List of [key, value] pairs

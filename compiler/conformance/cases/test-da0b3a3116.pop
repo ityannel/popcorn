@@ -1,0 +1,7 @@
+2 >> Check as v:
+    when v == 0:
+        "zero"
+    when v == 2:
+        "two"
+    else:
+        "other"

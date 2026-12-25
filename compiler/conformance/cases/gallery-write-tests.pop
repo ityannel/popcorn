@@ -1,0 +1,12 @@
+(price, rate) >> pop Discount:
+    price * (100 - rate) / 100 >> Round.
+
+pop TestDiscount:
+    1000 >> Discount(20) >> Expect(800).
+    999 >> Discount(10) >> Expect(899).
+
+pop TestNoDiscount:
+    500 >> Discount(0) >> Expect(500).
+
+pop TestPriceIsNumber:
+    "千円" >> ExpectError(@ >> Discount(10), "TypeError").

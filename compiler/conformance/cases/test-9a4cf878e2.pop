@@ -1,0 +1,7 @@
+
+["kati", "tuka", "mimi", "su", "rata", "piku", "nana"] >> words.
+words >> Map Slice(-1, Length) >> lasts.
+lasts >> Count (@ == "a") >> noun.
+lasts >> Count (@ == "i") >> verb.
+lasts >> Count (not (@ in ["a", "i"])) >> others.
+"NOUN: {noun} times. VERB: {verb} times. OTHERS: {others} times.".

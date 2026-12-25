@@ -1,0 +1,2 @@
+--- error
+SyntaxError: Expected pipeline stage after '>>' at EOF

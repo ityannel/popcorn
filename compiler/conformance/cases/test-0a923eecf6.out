@@ -1,0 +1,2 @@
+--- error
+TypeError: Check predicate must return Bool

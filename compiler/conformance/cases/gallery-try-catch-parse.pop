@@ -1,0 +1,8 @@
+"abc" >> Try:
+    @ >> Num.
+Catch as err:
+    "エラー（{err::type}）のため 0 にしました" >> Display.
+    0.
+>> number.
+
+number >> Display.

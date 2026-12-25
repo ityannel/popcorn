@@ -1,0 +1,6 @@
+//: ダイクストラ法（最短経路）を書く。
+    popcorn examples/dijkstra.pop
+
+    グラフは「隣接リスト」で表す。
+42 >> answer.
+answer >> Display.

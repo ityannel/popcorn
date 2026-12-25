@@ -1,0 +1,2 @@
+items >> Return when (items >> Length) <= 1.
+arr >> Break when i >= n - 1.

@@ -1,0 +1,1 @@
+(2024, 12, 31) >> Date >> AddDays(1) >> FormatDate("YYYY-MM-DD").

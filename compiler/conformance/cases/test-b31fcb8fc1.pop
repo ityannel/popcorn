@@ -1,0 +1,3 @@
+{"n": 2} >> Update as d:
+    d::n >> Add(5) >> d::n. d::n >> Add(1) >> d::n.
+>> u. u.

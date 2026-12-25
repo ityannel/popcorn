@@ -1,0 +1,11 @@
+
+            (value, min, max) >> pop Clamp:
+                value >> Check:
+                    when @ < min:
+                        min >> Return.
+                    when @ > max:
+                        max >> Return.
+                    else:
+                        @.
+            150 >> Clamp(0, 100).
+            

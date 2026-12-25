@@ -1,0 +1,5 @@
+[1, 2] >> Fork:
+    a: Sum.
+    b: Length
+>> r.
+r.

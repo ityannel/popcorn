@@ -1,0 +1,8 @@
+(xs, Keep) >> pop MyFilter:
+    xs >> Filter Keep
+
+[1, 2, 3, 4] >> MyFilter as x:      // Filter as x: と同じ形
+    x > 2
+>> big.                              // [3, 4]
+
+[1, 2, 3, 4] >> MyFilter(@ > 2) >> big2.   // 丸括弧で渡しても同じ

@@ -1,0 +1,2 @@
+--- error
+TypeError: Pick requires (Dict, List of Str)

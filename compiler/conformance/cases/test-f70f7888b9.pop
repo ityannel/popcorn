@@ -1,0 +1,6 @@
+
+            "boom" >> Try:
+                @ >> Throw.
+            Catch as err:
+                err::type + ":" + err::message.
+            

@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Recursion is too deep (more than 10000 nested function calls); check that the function has a case that stops calling itself

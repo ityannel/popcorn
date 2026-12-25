@@ -1,0 +1,4 @@
+(xs, Keep) >> pop MyFilter:
+    xs >> Filter Keep.
+
+[1, 2, 3, 4] >> MyFilter(@ % 2 == 0).

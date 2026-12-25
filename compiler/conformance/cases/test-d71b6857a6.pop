@@ -1,0 +1,6 @@
+0 >> Try:
+    1 >> Get(5)
+Catch as e:
+    e::type
+>> r.
+r.

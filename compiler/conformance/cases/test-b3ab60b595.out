@@ -1,0 +1,2 @@
+--- error
+TypeError: Fixed requires (Num, digits): 'x >> Fixed(2)'

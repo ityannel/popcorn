@@ -1,0 +1,2 @@
+--- error
+TypeError: Sort keys must be Num, Str, or a List of them; got Dict

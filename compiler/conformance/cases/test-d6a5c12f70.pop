@@ -1,0 +1,5 @@
+0 >> Loop as i:
+    i >> Break when i >= 3.
+    i + 1
+>> r.
+r.

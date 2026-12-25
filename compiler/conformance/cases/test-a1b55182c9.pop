@@ -1,0 +1,7 @@
+
+            0 >> Loop:
+                @ >> Try:
+                    7 >> Break.
+                Catch as err:
+                    -1.
+            

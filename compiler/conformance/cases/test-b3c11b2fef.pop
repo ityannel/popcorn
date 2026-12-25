@@ -1,0 +1,6 @@
+//: ダイクストラ法を書く。
+    popcorn examples/dijkstra.pop
+
+    グラフは「隣接リスト」で表す：graph[u] は List。
+1 >> a.
+a + 1.

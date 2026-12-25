@@ -1,0 +1,10 @@
+// 文字列の補間・分割・連結・置換。
+(1, 20000) >> Range >> Map ("item-{@}:{@ * 3 % 7}") >> items.
+items >> Join(",") >> csv.
+csv >> Split(",") >> Map as s:
+    s >> Split(":") >> (name, v).
+    "{name >> Uppercase >> Replace("ITEM", "No")}={v}"
+>> parts.
+parts >> Length >> Display.
+parts[19999] >> Display.
+parts >> Filter (@ >> EndsWith("=0")) >> Count (true) >> Display.

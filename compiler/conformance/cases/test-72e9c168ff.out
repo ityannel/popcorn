@@ -1,0 +1,2 @@
+--- result
+(List) ["TypeError", "Cannot cast 'abc' (Str) to Num"]

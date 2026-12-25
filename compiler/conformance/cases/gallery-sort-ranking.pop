@@ -1,0 +1,6 @@
+[{"name": "Aoi", "score": 92}, {"name": "Ren", "score": 75}, {"name": "Sora", "score": 88}] >> players.
+players >> SortDesc as player:
+    player::score.
+>> ranking.
+
+ranking >> Display.

@@ -1,0 +1,5 @@
+2 >> Check:
+    when @ == 1: "one"
+    else: "other"
+>> r.
+r.

@@ -1,0 +1,11 @@
+(xs, Keep) >> pop MyFilter:
+    xs >> Filter Keep.
+
+[1, 2, 3, 4] >> MyFilter(@ % 2 == 0) >> evens.     // [2, 4]
+[1, 2, 3, 4] >> MyFilter(IsEven) >> evens2.        // 処理名を渡すこともできる
+
+(xs, init, Step) >> pop Fold:
+    xs >> Reduce(init) as (acc, x):
+        (acc, x) >> Step.
+
+[1, 2, 3] >> Fold(10, @[0] + @[1]) >> total.        // 16（init は値、Step は処理引数）

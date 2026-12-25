@@ -1,0 +1,4 @@
+--- error
+AssertionError: エラーにはなりましたが、エラーの分類がちがいます。
+  期待したエラー: TypeError
+  実際のエラー:   RuntimeError: Division by zero

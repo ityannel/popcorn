@@ -1,0 +1,8 @@
+[1, 2, 3, 4] >> Reduce(0) as (acc, item):
+    acc + item.
+>> total.
+
+// 初期値を省略する書き方
+[1, 2, 3, 4] >> Reduce as (acc, item):
+    acc + item.
+>> total2.

@@ -1,0 +1,8 @@
+
+3 >> a.
+5 >> b.
+Check:
+    when a < b: "small"
+    else: "big"
+>> label.
+label.

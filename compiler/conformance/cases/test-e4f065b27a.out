@@ -1,0 +1,2 @@
+--- error
+TypeError: Sort keys cannot be compared: Str and Num

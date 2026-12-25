@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Numeric result is NaN or Infinity

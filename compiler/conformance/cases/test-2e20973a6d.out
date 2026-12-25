@@ -1,0 +1,2 @@
+--- error
+TypeError: GetPath requires (target, path) or (target, path, default)

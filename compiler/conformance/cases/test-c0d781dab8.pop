@@ -1,0 +1,1 @@
+"a,b,c" >> Split(",") >> Join("-") >> Uppercase.

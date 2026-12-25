@@ -1,0 +1,5 @@
+([1, 2, 3], [10, 20, 30]) >> Zip >> Map as (a, b):
+    a + b.
+>> sums.
+
+sums >> Display.

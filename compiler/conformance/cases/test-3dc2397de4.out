@@ -1,0 +1,2 @@
+--- error
+TypeError: Assert requires Bool, got Num; compare values (==, <, in …) before Assert

@@ -1,0 +1,3 @@
+-42 >> negative.
+[1, 2, 3] >> numbers.
+{"name": "Ada", "active": true} >> user.

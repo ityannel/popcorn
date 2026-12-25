@@ -1,0 +1,6 @@
+(n) >> pop Forever:
+    n >> Forever
+1 >> Try:
+    Forever.
+Catch as e:
+    e::type

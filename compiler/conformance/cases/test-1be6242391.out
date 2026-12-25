@@ -1,0 +1,2 @@
+--- error
+SyntaxError: Cannot call 'Filter' without '>>' at line 1, column 1

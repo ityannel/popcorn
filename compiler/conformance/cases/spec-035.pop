@@ -1,0 +1,7 @@
+(1, 20) >> Range >> Map FizzBuzz >> Display.       // 本体が @ >> FizzBuzz の Map: と同じ
+[1, 2, 3, 4] >> Filter IsEven >> evens.
+[[1, 2], [3]] >> Map Length >> sizes.              // [2, 1]
+users >> Map Get("name") >> names.
+words >> Sort Lowercase >> sorted.
+[1, 2, 3] >> Reduce Add >> total.                  // 6
+[1, 2, 3] >> Reduce(10) Add >> total2.             // 16

@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = ["popc"]
+# poprt（ランタイム）は wasm32 向けに別にビルドする。popc/build.rs が呼ぶ
+exclude = ["poprt"]
+
+[profile.release]
+debug = false

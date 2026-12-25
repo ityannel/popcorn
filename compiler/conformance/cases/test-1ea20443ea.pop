@@ -1,0 +1,3 @@
+(a, b) >> pop Expect:
+    a + b
+1 >> Expect(2).

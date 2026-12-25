@@ -1,0 +1,4 @@
+{"name": "Ada", "address": {"city": "Tokyo"}} >> Update:
+    "Osaka" >> @::address::city.
+>> moved.
+// moved は {"name": "Ada", "address": {"city": "Osaka"}}

@@ -1,0 +1,1 @@
+"abcdef" >> PadStart(3).

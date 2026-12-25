@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Log2 requires a Num greater than 0

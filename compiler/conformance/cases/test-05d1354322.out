@@ -1,0 +1,2 @@
+--- error
+TypeError: FromEntries keys must be Str

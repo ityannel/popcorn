@@ -1,0 +1,1 @@
+"abc" >> Num >!> 0 >> Throw.

@@ -1,0 +1,10 @@
+
+        [
+            {"team": "red", "name": "A"},
+            {"team": "blue", "name": "B"},
+            {"team": "red", "name": "C"}
+        ] >> Group as member:
+            member::team.
+        >> teams.
+        teams.
+        

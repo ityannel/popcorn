@@ -1,0 +1,2 @@
+--- error
+NameError: Variable 'x' is not defined.

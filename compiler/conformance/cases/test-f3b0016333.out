@@ -1,0 +1,2 @@
+--- error
+TypeError: Max requires a List of Num or Str values

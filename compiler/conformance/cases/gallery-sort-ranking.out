@@ -1,0 +1,3 @@
+[{"name": "Aoi", "score": 92}, {"name": "Sora", "score": 88}, {"name": "Ren", "score": 75}]
+--- result
+(List) [{"name": "Aoi", "score": 92}, {"name": "Sora", "score": 88}, {"name": "Ren", "score": 75}]

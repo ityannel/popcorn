@@ -1,0 +1,2 @@
+pop TestOne:
+    "called" >> Display.

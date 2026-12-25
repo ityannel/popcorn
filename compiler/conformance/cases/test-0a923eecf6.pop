@@ -1,0 +1,5 @@
+1 >> Check:
+    when @:
+        "yes".
+    else:
+        "no".

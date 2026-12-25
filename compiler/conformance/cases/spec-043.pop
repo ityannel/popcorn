@@ -1,0 +1,6 @@
+// ラベル付き形式（Dict を返します）
+[1, 2, 3] >> Fork as values:
+    total: values >> Sum.
+    max:   values >> Max.
+>> stats.
+stats::total >> Display.

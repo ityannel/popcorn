@@ -1,0 +1,4 @@
+[10, 20] >> values.
+{"name": "Ada"} >> user.
+values[0] >> first.
+user::name >> name.

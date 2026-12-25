@@ -1,0 +1,4 @@
+1 >> Try:
+    @.
+Catch as err:
+    err::message.

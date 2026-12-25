@@ -1,0 +1,6 @@
+
+            (items) >> pop FirstOrSelf:
+                items >> Return when (items >> Length) <= 1.
+                items[0].
+            [10, 20] >> FirstOrSelf.
+            

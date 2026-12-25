@@ -1,0 +1,7 @@
+(n) >> pop IsEven:
+    n % 2 == 0
+
+(xs, Keep) >> pop MyFilter:
+    xs >> Filter Keep.
+
+[1, 2, 3, 4] >> MyFilter(IsEven).

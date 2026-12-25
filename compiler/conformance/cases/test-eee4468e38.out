@@ -1,0 +1,2 @@
+--- error
+TypeError: PadStart requires Str; convert first: 'value >> Str >> PadStart(…)'

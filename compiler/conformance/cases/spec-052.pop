@@ -1,0 +1,12 @@
+3 >> a.
+5 >> b.
+Check:
+    when a < b: "a のほうが小さい"
+    else: "b 以上"
+>> label.
+
+(n) >> pop Sign:
+    Check:
+        when n < 0: "negative"
+        when n == 0: "zero"
+        else: "positive"

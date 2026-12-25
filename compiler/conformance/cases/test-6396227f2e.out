@@ -1,0 +1,2 @@
+--- error
+SyntaxError: 'Map Check' is not allowed as a process-name body; write a block: 'Map:' at line 1, column 12

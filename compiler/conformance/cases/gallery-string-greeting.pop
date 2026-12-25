@@ -1,0 +1,4 @@
+"Mika" >> name.
+"こんにちは、{name}さん！" >> message.
+
+message >> Display.

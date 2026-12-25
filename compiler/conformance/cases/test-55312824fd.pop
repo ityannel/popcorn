@@ -1,0 +1,2 @@
+pop TestTap:
+    "abc" >> Num >!> 0 >?> Expect(0).

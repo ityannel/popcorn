@@ -1,0 +1,2 @@
+--- error
+TypeError: Gcd requires (whole Num, whole Num)

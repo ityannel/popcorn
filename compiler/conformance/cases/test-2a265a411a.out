@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Return can only be used inside a pop function

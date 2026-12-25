@@ -1,0 +1,9 @@
+
+            (n) >> pop IsEven:
+                true >> Return when n == 0.
+                (n - 1) >> IsOdd.
+            (n) >> pop IsOdd:
+                false >> Return when n == 0.
+                (n - 1) >> IsEven.
+            6 >> IsEven.
+            

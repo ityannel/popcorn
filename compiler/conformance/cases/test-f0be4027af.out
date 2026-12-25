@@ -1,0 +1,2 @@
+--- error
+SyntaxError: Expected an indented body after ':' in function 'F' at line 1, column 13

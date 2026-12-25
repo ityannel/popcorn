@@ -1,0 +1,15 @@
+// エラトステネスのふるい。Loop の中で List に Set をくり返す（Set のたびの複製が効く）。
+20000 >> n.
+[true] >> Repeat(n + 1) >> Set(0, false) >> Set(1, false) >> start.
+(start, 2) >> Loop as (flags, p):
+    flags >> Break when p * p > n.
+    flags[p] >> Check:
+        when @:
+            (flags, p * p) >> Loop as (fs, k):
+                fs >> Break when k > n.
+                (fs >> Set(k, false), k + p)
+        else: flags
+    >> next.
+    (next, p + 1)
+>> sieved.
+sieved >> Count (@) >> Display.

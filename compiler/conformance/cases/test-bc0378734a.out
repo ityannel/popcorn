@@ -1,0 +1,2 @@
+--- error
+NameError: Variable 'b' is not defined.

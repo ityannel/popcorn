@@ -1,0 +1,11 @@
+
+    2 >> Check as value:
+        when value == 0:
+            "zero".
+        when value in [1, 2, 3]:
+            "small"
+        else:
+            "large"
+    >> label.
+    label.
+    

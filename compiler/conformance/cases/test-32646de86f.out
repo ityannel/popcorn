@@ -1,0 +1,2 @@
+--- error
+RuntimeError: Mode requires a non-empty List
