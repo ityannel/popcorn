@@ -110,10 +110,12 @@ def pytest_snippets():
             encoding="utf-8",
         )
         env = dict(os.environ, POPCORN_SNIPPETS=str(out), PYTHONPATH=f"{tmp}{os.pathsep}{ROOT}")
-        tests = [str(ROOT / "tests" / name) for name in (
+        names = (
             "test_evaluator.py", "test_language_improvements.py", "test_stdlib.py",
             "test_parser.py", "test_lexer.py", "test_testing.py",
-        )]
+        )
+        # テスト機能（popcorn test）は消える予定なので，ないファイルは飛ばす
+        tests = [str(ROOT / "tests" / n) for n in names if (ROOT / "tests" / n).exists()]
         subprocess.run(
             [sys.executable, "-m", "pytest", "-q", "-p", "record_snippets", "-p", "no:cacheprovider", *tests],
             cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,

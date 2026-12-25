@@ -1,0 +1,19 @@
+[package]
+name = "poprt"
+version = "0.1.0"
+edition = "2021"
+description = "PopCorn runtime (values, reference counting, standard processes), built for wasm32"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+indexmap = "2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
