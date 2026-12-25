@@ -536,3 +536,105 @@ pub extern "C" fn rt_finish(v: Raw, mode: i32) -> i32 {
     io::flush();
     0
 }
+
+// ---- 関数の呼び出し ----
+
+#[no_mangle]
+pub extern "C" fn rt_too_deep() -> Raw {
+    raise(Err {
+        ty: "RuntimeError".into(),
+        msg: "Recursion is too deep (more than 10000 nested function calls); check that the function has a case that stops calling itself".into(),
+    })
+}
+
+/// Tuple なら長さ，そうでなければ -1（借りて見る）
+#[no_mangle]
+pub extern "C" fn rt_tuple_len(v: Raw) -> i32 {
+    if tag_of(v) == Some(Tag::Tuple) {
+        list_obj(v).items.len() as i32
+    } else {
+        -1
+    }
+}
+
+/// `:` のブロックで渡された処理（名前 → 処理の Dict）から取り出す。なければ UNDEF（借りて見る）
+#[no_mangle]
+pub extern "C" fn rt_named_get(named: Raw, key: Raw) -> Raw {
+    if tag_of(named) != Some(Tag::Dict) {
+        return UNDEF;
+    }
+    match dict_obj(named).map.get(&str_obj(key).s) {
+        Some(x) => {
+            inc(*x);
+            *x
+        }
+        None => UNDEF,
+    }
+}
+
+/// 引数の数が合わないときのエラー。names は "a,b"，defaults は "01"（既定値があれば 1）
+#[no_mangle]
+pub extern "C" fn rt_count_err(fname: Raw, names: Raw, defaults: Raw, has_rest: i32, named: Raw, npos: i32) -> Raw {
+    let name = &str_obj(fname).s;
+    let names_s = &str_obj(names).s;
+    let names: Vec<&str> = if names_s.is_empty() { vec![] } else { names_s.split(',').collect() };
+    let defaults: Vec<u8> = str_obj(defaults).s.bytes().collect();
+    let in_named = |n: &str| tag_of(named) == Some(Tag::Dict) && dict_obj(named).map.contains_key(n);
+    let low = names.iter().enumerate().filter(|(i, n)| defaults[*i] == b'0' && !in_named(n)).count();
+    let expect = if has_rest != 0 {
+        format!("at least {low} values")
+    } else if low == names.len() {
+        format!("{low} value{}", if low == 1 { "" } else { "s" })
+    } else {
+        format!("{low} to {} values", names.len())
+    };
+    raise(Err { ty: "RuntimeError".into(), msg: format!("Function '{name}' expects {expect}, got {npos}") })
+}
+
+/// 引数が 1 つの関数に Tuple を渡したとき（借りて見る）
+#[no_mangle]
+pub extern "C" fn rt_expects1(fname: Raw, cur: Raw) -> Raw {
+    let n = list_obj(cur).items.len();
+    raise(Err { ty: "RuntimeError".into(), msg: format!("Function '{}' expects 1 value, got {n}", str_obj(fname).s) })
+}
+
+/// `>?>`: いま流れている値を，場所といっしょに表示する（値は借りて見る）
+#[no_mangle]
+pub extern "C" fn rt_tap(v: Raw, line: i32, label: Raw) {
+    let after = if tag_of(label) == Some(Tag::Str) && !str_obj(label).s.is_empty() {
+        format!(" after {}", str_obj(label).s)
+    } else {
+        String::new()
+    };
+    io::write_out(&format!("[>?> line {line}{after}] ({}) {}\n", type_name(v), format_value(v, false)));
+}
+
+/// 値リストの要素を取り出す。Tuple でなければ，その値そのもの（借りて見る。返す値は新しい持ち主）
+#[no_mangle]
+pub extern "C" fn rt_pos_get(cur: Raw, i: i32) -> Raw {
+    let x = if tag_of(cur) == Some(Tag::Tuple) { list_obj(cur).items[i as usize] } else { cur };
+    inc(x);
+    x
+}
+
+/// 値リストの i 番目から後ろを List にする（`[rest]`）。処理が混じっていれば -1 を返さず SIG_ERROR
+#[no_mangle]
+pub extern "C" fn rt_rest(cur: Raw, from: i32, fname: Raw, pname: Raw) -> Raw {
+    let items: Vec<Raw> = if tag_of(cur) == Some(Tag::Tuple) {
+        list_obj(cur).items.iter().skip(from as usize).copied().collect()
+    } else if from == 0 {
+        vec![cur]
+    } else {
+        vec![]
+    };
+    if items.iter().any(|x| tag_of(*x) == Some(Tag::Closure)) {
+        return raise(Err {
+            ty: "TypeError".into(),
+            msg: format!("'[{}]' of '{}' takes values", str_obj(pname).s, str_obj(fname).s),
+        });
+    }
+    for x in &items {
+        inc(*x);
+    }
+    new_list(items)
+}

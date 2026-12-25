@@ -258,3 +258,72 @@ impl Node {
         Value::Object(m)
     }
 }
+
+impl Node {
+    /// すぐ下の子をすべて訪ねる
+    pub fn for_each_child(&self, f: &mut dyn FnMut(&Node)) {
+        match &self.kind {
+            Kind::Program { statements } => statements.iter().for_each(|n| f(n)),
+            Kind::Pipeline { nodes, .. } => nodes.iter().for_each(|n| f(n)),
+            Kind::Conditional { pipeline, condition } => {
+                f(condition);
+                f(pipeline);
+            }
+            Kind::Grouped { pipeline } => f(pipeline),
+            Kind::Block { pipelines } => pipelines.iter().for_each(|n| f(n)),
+            Kind::Literal(Lit::List(items)) => items.iter().for_each(|n| f(n)),
+            Kind::Literal(_) => {}
+            Kind::Dict { values, .. } => values.iter().for_each(|n| f(n)),
+            Kind::Variable(_) | Kind::Implicit | Kind::Break | Kind::Return | Kind::Destructure(_) | Kind::Use { .. } => {}
+            Kind::Binary { left, right, .. } => {
+                f(left);
+                f(right);
+            }
+            Kind::BlockArg { block, .. } => f(block),
+            Kind::Call { args, block_arg, .. } => {
+                if let Some(a) = args {
+                    a.iter().for_each(|n| f(n));
+                }
+                if let Some(b) = block_arg {
+                    f(b);
+                }
+            }
+            Kind::ArgList(items) => items.iter().for_each(|n| f(n)),
+            Kind::Index { target, index } => {
+                f(target);
+                f(index);
+            }
+            Kind::Bind { target } => f(target),
+            Kind::Interp(parts) => parts.iter().for_each(|p| {
+                if let StrPart::Expr(e) = p {
+                    f(e)
+                }
+            }),
+            Kind::Fixed { expr, .. } => f(expr),
+            Kind::ForkEntry { statement, .. } => f(statement),
+            Kind::Branch { condition, block } => {
+                if let Some(c) = condition {
+                    f(c);
+                }
+                f(block);
+            }
+            Kind::Check { branches, .. } => branches.iter().for_each(|n| f(n)),
+            Kind::Stream { block, init, labeled, .. } => {
+                if let Some(i) = init {
+                    f(i);
+                }
+                f(block);
+                if let Some(l) = labeled {
+                    l.iter().for_each(|n| f(n));
+                }
+            }
+            Kind::Loop { block, .. } => f(block),
+            Kind::TryCatch { try_block, catch_block, .. } => {
+                f(try_block);
+                f(catch_block);
+            }
+            Kind::FunctionDef { block, .. } => f(block),
+            Kind::Unary { right, .. } => f(right),
+        }
+    }
+}

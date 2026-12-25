@@ -7,3 +7,6 @@ license = "MIT"
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
+wasmparser = "0.245"
+wasmtime = { version = "51", default-features = false, features = ["cranelift", "runtime", "std"] }
+wat = "1.264.0"
